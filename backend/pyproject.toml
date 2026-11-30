@@ -90,4 +90,5 @@ target-version = ["py310"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-v --tb=short"

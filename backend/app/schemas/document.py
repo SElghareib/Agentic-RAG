@@ -39,6 +39,7 @@ class DocumentResponse(BaseSchema):
     file_size_bytes: int
     chunk_count: int
     status: str
+    visibility: str = "organization"
     error_message: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None

@@ -46,12 +46,14 @@ class EvaluationRunner:
         logger.info(f"Loaded {len(data)} evaluation queries from {path}")
         return data
 
-    async def evaluate_query(self, item: dict, organization_id: UUID, top_k: int) -> EvalResult:
+    async def evaluate_query(
+        self, item: dict, organization_id: UUID, top_k: int, user_id: Optional[UUID] = None
+    ) -> EvalResult:
         query = item["query"]
         phrases = item.get("relevant_phrases") or []
 
         start = time.perf_counter()
-        retrieved = await self.rag_service.retrieve(query, organization_id, top_k=top_k)
+        retrieved = await self.rag_service.retrieve(query, organization_id, top_k=top_k, user_id=user_id)
         latency_ms = (time.perf_counter() - start) * 1000
 
         return EvalResult(
@@ -69,6 +71,7 @@ class EvaluationRunner:
         dataset_name: str = "default",
         organization_id: Optional[UUID] = None,
         top_k: int = 5,
+        user_id: Optional[UUID] = None,
     ) -> dict:
         """Run every dataset query; returns {"run_id", "results", "summary"}"""
         run_id = str(uuid4())
@@ -77,7 +80,7 @@ class EvaluationRunner:
         results = []
         for i, item in enumerate(dataset, start=1):
             logger.info(f"Evaluating query {i}/{len(dataset)}")
-            results.append(await self.evaluate_query(item, organization_id, top_k))
+            results.append(await self.evaluate_query(item, organization_id, top_k, user_id))
 
         return {"run_id": run_id, "results": results, "summary": self.generate_report(results, top_k)}
 

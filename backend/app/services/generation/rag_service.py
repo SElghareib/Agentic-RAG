@@ -65,6 +65,7 @@ class RAGService:
         organization_id: UUID,
         document_ids: Optional[list[UUID]] = None,
         top_k: int = 5,
+        user_id: Optional[UUID] = None,
     ) -> list[dict]:
         """
         Hybrid retrieval followed by a relevance filter.
@@ -80,6 +81,7 @@ class RAGService:
             organization_id=organization_id,
             top_k=top_k,
             document_ids=document_ids,
+            user_id=user_id,
         )
 
         kept = [
@@ -151,6 +153,7 @@ class RAGService:
     # ------------------------------------------------------------------ generation
 
     async def _check_input(self, query: str) -> None:
+        """Run input guardrails on the text the user actually typed"""
         safety = await self.guardrails.check_input(query)
         if not safety.is_safe:
             logger.warning(f"Unsafe input rejected: {safety.reason}")
@@ -165,11 +168,14 @@ class RAGService:
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
         conversation_history: Optional[list] = None,
+        user_id: Optional[UUID] = None,
+        original_query: Optional[str] = None,
     ) -> RAGResult:
         """Non-streaming RAG answer with structured citations"""
-        await self._check_input(query)
+        # Guard what the user typed, not the LLM-rewritten search query
+        await self._check_input(original_query or query)
 
-        retrieved = await self.retrieve(query, organization_id, document_ids, top_k)
+        retrieved = await self.retrieve(query, organization_id, document_ids, top_k, user_id)
         if not retrieved:
             logger.info("No sufficiently relevant chunks; skipping the LLM call")
             return RAGResult(
@@ -184,9 +190,13 @@ class RAGService:
             messages, temperature=temperature, max_tokens=max_tokens
         )
 
+        answer = response.content
+        if settings.GUARDRAILS_REDACT_OUTPUT_PII:
+            answer = self.guardrails.redact_pii(answer)
+
         return RAGResult(
-            answer=response.content,
-            citations=self.extract_citations(response.content, retrieved),
+            answer=answer,
+            citations=self.extract_citations(answer, retrieved),
             token_usage=response.token_usage,
             model=response.model,
         )
@@ -200,6 +210,8 @@ class RAGService:
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
         conversation_history: Optional[list] = None,
+        user_id: Optional[UUID] = None,
+        original_query: Optional[str] = None,
     ) -> AsyncGenerator[dict, None]:
         """
         Streaming RAG answer. Yields dicts:
@@ -208,9 +220,10 @@ class RAGService:
           {"type": "done", "data": dict}        last: insufficient_evidence, model
         Errors are raised, not yielded; the caller turns them into SSE events.
         """
-        await self._check_input(query)
+        # Guard what the user typed, not the LLM-rewritten search query
+        await self._check_input(original_query or query)
 
-        retrieved = await self.retrieve(query, organization_id, document_ids, top_k)
+        retrieved = await self.retrieve(query, organization_id, document_ids, top_k, user_id)
         if not retrieved:
             yield {"type": "token", "data": INSUFFICIENT_EVIDENCE_ANSWER}
             yield {"type": "done", "data": {"insufficient_evidence": True, "model": settings.QWEN_MODEL}}

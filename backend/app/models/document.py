@@ -22,6 +22,15 @@ class DocumentStatus:
     FAILED = "failed"
 
 
+class DocumentVisibility:
+    """Who in the organization can see a document and search its chunks"""
+
+    ORGANIZATION = "organization"  # every member of the organization
+    PRIVATE = "private"  # only the user who uploaded it
+
+    ALL = (ORGANIZATION, PRIVATE)
+
+
 class Document(Base):
     """Document model representing an uploaded file"""
 
@@ -50,6 +59,12 @@ class Document(Base):
         String,
         default=DocumentStatus.PROCESSING,
         index=True,
+    )
+    visibility: Mapped[str] = mapped_column(
+        String,
+        default=DocumentVisibility.ORGANIZATION,
+        server_default=DocumentVisibility.ORGANIZATION,
+        nullable=False,
     )
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # "metadata" is reserved on declarative classes; see Chunk.meta.

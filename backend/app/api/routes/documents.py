@@ -6,13 +6,13 @@ import os
 from uuid import UUID
 
 import aiofiles
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_user, get_organization_id_from_request
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.document import Document, DocumentStatus
+from app.models.document import Document, DocumentStatus, DocumentVisibility
 from app.models.user import User
 from app.schemas.document import (
     DocumentFilter,
@@ -20,6 +20,7 @@ from app.schemas.document import (
     DocumentResponse,
     DocumentUploadResponse,
 )
+from app.services.retrieval.access import visible_documents_clause
 from app.services.ingestion.storage import ensure_parent_dir, storage_path_for
 from app.tasks.ingestion_task import process_document_task
 
@@ -64,6 +65,7 @@ async def validate_file(file: UploadFile) -> bytes:
 @router.post("/", response_model=DocumentUploadResponse, status_code=status.HTTP_201_CREATED)
 async def upload_document(
     file: UploadFile = File(...),
+    visibility: str = Form(DocumentVisibility.ORGANIZATION),
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
     db: AsyncSession = Depends(get_db),
@@ -71,11 +73,18 @@ async def upload_document(
     """
     Upload a document for processing
     
-    Accepts PDF, Markdown, TXT, and DOCX files.
+    Accepts PDF, Markdown, TXT, and DOCX files. `visibility` is "organization"
+    (default, all members) or "private" (only you; excluded from other users' search).
     Returns immediately with document ID; processing happens asynchronously.
     Use GET /documents/{id} to check processing status.
     """
     from sqlalchemy import select
+    
+    if visibility not in DocumentVisibility.ALL:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"visibility must be one of {list(DocumentVisibility.ALL)}",
+        )
     
     # Validate and read file
     try:
@@ -93,6 +102,7 @@ async def upload_document(
         .where(
             Document.file_hash == file_hash,
             Document.organization_id == organization_id,
+            visible_documents_clause(current_user.id),
             Document.status.in_([DocumentStatus.READY, DocumentStatus.PROCESSING]),
         )
         .limit(1)
@@ -115,6 +125,7 @@ async def upload_document(
         filename=file.filename,
         file_hash=file_hash,
         mime_type=file.content_type,
+        visibility=visibility,
         file_size_bytes=len(content),
         status=DocumentStatus.PROCESSING,
     )
@@ -181,7 +192,10 @@ async def list_documents(
     from sqlalchemy import func, select
     
     # Build query
-    query = select(Document).where(Document.organization_id == organization_id)
+    query = select(Document).where(
+        Document.organization_id == organization_id,
+        visible_documents_clause(current_user.id),
+    )
     
     # Apply filters
     if filter_params.status:
@@ -221,6 +235,7 @@ async def get_document(
         select(Document).where(
             Document.id == document_id,
             Document.organization_id == organization_id,
+            visible_documents_clause(current_user.id),
         )
     )
     document = result.scalar_one_or_none()
@@ -252,6 +267,7 @@ async def delete_document(
         select(Document).where(
             Document.id == document_id,
             Document.organization_id == organization_id,
+            visible_documents_clause(current_user.id),
         )
     )
     document = result.scalar_one_or_none()
@@ -299,6 +315,7 @@ async def reprocess_document(
         select(Document).where(
             Document.id == document_id,
             Document.organization_id == organization_id,
+            visible_documents_clause(current_user.id),
         )
     )
     document = result.scalar_one_or_none()

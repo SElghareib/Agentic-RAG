@@ -94,6 +94,8 @@ async def chat(
             temperature=request.temperature,
             max_tokens=request.max_tokens,
             conversation_history=history,
+            user_id=current_user.id,
+            original_query=request.query,
         )
     except UnsafeInputError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Input rejected: {e}")
@@ -183,6 +185,8 @@ async def chat_stream(
                     temperature=request.temperature,
                     max_tokens=request.max_tokens,
                     conversation_history=history,
+                    user_id=user_id,
+                    original_query=request.query,
                 ):
                     if event["type"] == "token":
                         full_answer += event["data"]

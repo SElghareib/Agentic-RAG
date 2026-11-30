@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.chunk import Chunk
+from app.services.retrieval.access import chunk_access_clause
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ class VectorSearchService:
         organization_id: UUID,
         top_k: int = 5,
         document_ids: Optional[list[UUID]] = None,
+        user_id: Optional[UUID] = None,
     ) -> list[tuple[Chunk, float]]:
         """
         Search for similar chunks using vector embedding.
@@ -38,6 +40,7 @@ class VectorSearchService:
             organization_id: Organization UUID for multi-tenancy filtering
             top_k: Number of results to return
             document_ids: Optional list of document IDs to filter
+            user_id: If given, only chunks of documents this user may see
         
         Returns:
             List of (Chunk, score) tuples sorted by similarity (highest first)
@@ -57,6 +60,11 @@ class VectorSearchService:
         # Optional document filter
         if document_ids:
             stmt = stmt.where(Chunk.document_id.in_(document_ids))
+
+        # Document-level access: private documents only for their uploader
+        access = chunk_access_clause(Chunk.document_id, user_id)
+        if access is not None:
+            stmt = stmt.where(access)
         
         result = await self.session.execute(stmt)
         rows = result.all()

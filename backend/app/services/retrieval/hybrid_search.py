@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.chunk import Chunk
 from app.services.retrieval.keyword_search import KeywordSearchService
 from app.services.retrieval.vector_search import VectorSearchService
@@ -39,8 +40,9 @@ class HybridSearchService:
         query_embedding: list[float],
         organization_id: UUID,
         top_k: int = 5,
-        vector_weight: float = 0.5,
+        vector_weight: Optional[float] = None,
         document_ids: Optional[list[UUID]] = None,
+        user_id: Optional[UUID] = None,
     ) -> list[dict]:
         """
         Returns up to top_k dicts, best first, each with:
@@ -48,31 +50,38 @@ class HybridSearchService:
         was not in the vector candidates), keyword_score (ts_rank, None if no
         keyword match), content, metadata, document_id.
         """
+        if vector_weight is None:
+            vector_weight = settings.HYBRID_SEARCH_ALPHA
         candidates = top_k * 2  # fetch more than top_k so fusion has something to merge
 
+        # Each search runs in a SAVEPOINT: if its SQL fails, only the savepoint rolls
+        # back (a failed statement otherwise poisons the whole transaction, and a full
+        # rollback would also discard the caller's pending writes).
         try:
-            vector_results = await self.vector_search.search(
-                query_embedding=query_embedding,
-                organization_id=organization_id,
-                top_k=candidates,
-                document_ids=document_ids,
-            )
+            async with self.session.begin_nested():
+                vector_results = await self.vector_search.search(
+                    query_embedding=query_embedding,
+                    organization_id=organization_id,
+                    top_k=candidates,
+                    document_ids=document_ids,
+                    user_id=user_id,
+                )
         except Exception as e:
             logger.error(f"Vector search failed: {e}", exc_info=True)
             vector_results = []
-            await self.session.rollback()  # a failed statement poisons the transaction
 
         try:
-            keyword_results = await self.keyword_search.search(
-                query=query,
-                organization_id=organization_id,
-                top_k=candidates,
-                document_ids=document_ids,
-            )
+            async with self.session.begin_nested():
+                keyword_results = await self.keyword_search.search(
+                    query=query,
+                    organization_id=organization_id,
+                    top_k=candidates,
+                    document_ids=document_ids,
+                    user_id=user_id,
+                )
         except Exception as e:
             logger.error(f"Keyword search failed: {e}", exc_info=True)
             keyword_results = []
-            await self.session.rollback()
 
         fused: dict[UUID, dict] = {}
         keyword_weight = 1.0 - vector_weight

@@ -4,7 +4,7 @@ A multi-tenant document Q&A backend: upload PDF / Markdown / TXT / DOCX files, a
 
 **Stack:** FastAPI (async) · PostgreSQL + pgvector · Celery + Redis · BGE-M3 embeddings (local) · Qwen via DashScope's OpenAI-compatible API · OpenTelemetry + Jaeger.
 
-> **Status: backend only, not yet run end to end.** The code was repaired and checked statically (compile, lint, unit-level checks of pure logic). The full stack has not been booted and no quality or latency numbers have been measured. There is no frontend and there are no tests yet. See [Known limitations](#known-limitations).
+> **Status: backend only, not yet run end to end.** The code was repaired and checked statically (compile, lint, unit tests of pure logic). The full stack has not been booted and no quality or latency numbers have been measured. There is no frontend. See [Known limitations](#known-limitations).
 
 ## How it works
 
@@ -21,8 +21,8 @@ question ─▶ API: guardrails ▶ (rewrite follow-up) ▶ embed query
 - **Insufficient evidence** — a result counts only if it has a keyword match or cosine similarity ≥ `RETRIEVAL_MIN_SIMILARITY` (default 0.30, **uncalibrated**). If nothing survives, the API answers "I don't have enough information…" with `insufficient_evidence: true` and does not call the LLM.
 - **Citations** — the model is prompted to write `[Source N]`; the API maps each N to the retrieved chunk and returns `chunk_id`, `document_id`, `filename`, `chunk_index`, `text` (first 500 chars) and score. Markers that point outside the retrieved set are dropped. Citation correctness (does the chunk support the claim?) is not verified.
 - **Multi-turn** — follow-ups are rewritten into standalone queries by the LLM using recent conversation history (up to `MEMORY_WINDOW_SIZE` messages loaded, last 5 sent to the rewriter).
-- **Tenancy** — organization-level isolation: every query is filtered by `organization_id`, and membership is checked from the JWT user. There are no per-document permissions.
-- **Guardrails** — regex checks for common prompt-injection phrases on input (optional LLM check via `GUARDRAILS_USE_LLM`). Output checks exist in code but are not wired into the pipeline.
+- **Access control** — every query is filtered by `organization_id`, with membership checked from the JWT user. Each document has a `visibility`: `organization` (default, all members) or `private` (uploader only). Private documents are excluded from other users' search, document listing, chunk lookup and duplicate detection. There are no roles or sharing lists beyond that.
+- **Guardrails** — regex checks for common prompt-injection phrases on what the user typed (optional LLM check via `GUARDRAILS_USE_LLM`). Optional masking of emails/US phone numbers in non-streaming answers via `GUARDRAILS_REDACT_OUTPUT_PII` (off by default; streamed answers are not filtered).
 
 ## Run it
 
@@ -35,7 +35,7 @@ docker compose up --build
 - The first ingestion downloads BGE-M3 (~2 GB) into the `hf_cache` volume.
 - DashScope API keys are region-specific; a key and base URL from different regions return 401.
 
-Typical flow: `POST /api/v1/auth/register` → `POST /api/v1/auth/login` → `POST /api/v1/auth/organizations` → `POST /api/v1/documents/` (multipart `file`) → poll `GET /api/v1/documents/{id}` until `ready` → `POST /api/v1/chat/` or `/api/v1/chat/stream` with `{"query": "..."}`. Send `X-Organization-ID` if the user belongs to several organizations.
+Typical flow: `POST /api/v1/auth/register` → `POST /api/v1/auth/login` → `POST /api/v1/auth/organizations` → `POST /api/v1/documents/` (multipart `file`, optional `visibility`) → poll `GET /api/v1/documents/{id}` until `ready` → `POST /api/v1/chat/` or `/api/v1/chat/stream` with `{"query": "..."}`. Send `X-Organization-ID` if the user belongs to several organizations.
 
 ## Evaluation
 
@@ -46,9 +46,10 @@ Not implemented: NDCG, LLM-as-judge groundedness/relevance, citation accuracy, h
 ## Known limitations
 
 - Never booted end to end in the environment where it was repaired: migrations, the Celery worker, embedding and DashScope calls are untested.
-- No test suite; no frontend.
+- Tests cover pure logic only (chunking, metrics, guardrail patterns, citation mapping, access clause, storage paths); no integration tests. Some skip when dependencies aren't installed. Run `pytest` inside the backend container.
+- No frontend.
 - Duplicate detection is by file hash within an organization, against `ready` and `processing` documents only.
-- `HYBRID_SEARCH_ALPHA` and `RERANK_TOP_N` settings are unused; there is no reranker.
+- No reranker.
 - The query-embedding instruction prefix is the English-BGE convention; BGE-M3 does not need it. Worth A/B testing.
 - The relevance threshold is a guess until tuned on labelled data.
 - Rate limiting is per client IP (default 60/min), not per user.

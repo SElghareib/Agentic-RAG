@@ -17,6 +17,7 @@ from app.schemas.retrieval import (
     ChunkResponse,
 )
 from app.services.ingestion.embedder import EmbeddingService
+from app.services.retrieval.access import chunk_access_clause
 from app.services.retrieval.hybrid_search import HybridSearchService
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,7 @@ async def search(
             top_k=request.top_k,
             vector_weight=request.vector_weight,
             document_ids=request.document_ids,
+            user_id=current_user.id,
         )
     except Exception as e:
         logger.error(f"Hybrid search failed: {e}")
@@ -118,6 +120,7 @@ async def get_chunk(
         select(Chunk).where(
             Chunk.id == chunk_id,
             Chunk.organization_id == organization_id,
+            chunk_access_clause(Chunk.document_id, current_user.id),
         )
     )
     chunk = result.scalar_one_or_none()

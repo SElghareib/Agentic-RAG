@@ -81,13 +81,16 @@ class Settings(BaseSettings):
     # Guardrails
     GUARDRAILS_ENABLED: bool = True
     GUARDRAILS_USE_LLM: bool = False  # extra LLM call per request; pattern checks only by default
+    # Mask emails / US phone numbers in answers. Off by default because it also masks
+    # legitimate contact details from the user's own documents. Non-streaming only:
+    # a streamed answer has already left the server by the time it can be checked.
+    GUARDRAILS_REDACT_OUTPUT_PII: bool = False
 
     # RAG Configuration
     CHUNK_SIZE: int = 512
     CHUNK_OVERLAP: int = 50
     RETRIEVAL_TOP_K: int = 5
-    RERANK_TOP_N: int = 3  # not used yet: there is no reranking step
-    HYBRID_SEARCH_ALPHA: float = 0.5  # not used yet: callers pass vector_weight directly
+    HYBRID_SEARCH_ALPHA: float = 0.5  # default vector weight in hybrid search (keyword = 1 - alpha)
     # A retrieved chunk with no keyword match must reach this cosine similarity to count
     # as evidence. UNCALIBRATED starting value: tune it on a labelled eval set.
     RETRIEVAL_MIN_SIMILARITY: float = 0.30

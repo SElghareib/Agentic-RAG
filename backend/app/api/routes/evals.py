@@ -65,6 +65,7 @@ async def run_evaluation(
             dataset_name=request.dataset_name,
             organization_id=organization_id,
             top_k=request.top_k,
+            user_id=current_user.id,
         )
         summary = data["summary"]
 
