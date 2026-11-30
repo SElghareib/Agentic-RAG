@@ -2,17 +2,16 @@
 
 import hashlib
 import logging
-import uuid
-from io import BytesIO
-from typing import Optional
+import os
 from uuid import UUID
 
 import aiofiles
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_user, get_organization_id_from_request
 from app.core.config import settings
+from app.core.database import get_db
 from app.models.document import Document, DocumentStatus
 from app.models.user import User
 from app.schemas.document import (
@@ -21,6 +20,7 @@ from app.schemas.document import (
     DocumentResponse,
     DocumentUploadResponse,
 )
+from app.services.ingestion.storage import ensure_parent_dir, storage_path_for
 from app.tasks.ingestion_task import process_document_task
 
 logger = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ async def upload_document(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,  # Will be injected
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Upload a document for processing
@@ -86,15 +86,18 @@ async def upload_document(
     # Calculate hash for deduplication
     file_hash = calculate_file_hash(content)
     
-    # Check for duplicate
+    # Check for duplicate (same content in this org that is ready or still being
+    # processed; a FAILED one can be re-uploaded)
     result = await db.execute(
-        select(Document).where(
+        select(Document)
+        .where(
             Document.file_hash == file_hash,
             Document.organization_id == organization_id,
-            Document.status == DocumentStatus.READY,
+            Document.status.in_([DocumentStatus.READY, DocumentStatus.PROCESSING]),
         )
+        .limit(1)
     )
-    existing = result.scalar_one_or_none()
+    existing = result.scalars().first()
     
     if existing:
         logger.info(f"Duplicate file detected: {file.filename}")
@@ -102,7 +105,7 @@ async def upload_document(
             id=existing.id,
             filename=existing.filename,
             status=existing.status,
-            message="Document already exists and is ready.",
+            message="Document already exists.",
         )
     
     # Create document record
@@ -120,10 +123,21 @@ async def upload_document(
     await db.commit()
     await db.refresh(document)
     
-    # Save file to storage (local for now, can be S3 later)
-    storage_path = f"/tmp/documents/{organization_id}/{document.id}_{file.filename}"
-    async with aiofiles.open(storage_path, "wb") as f:
-        await f.write(content)
+    # Save file to storage shared with the Celery worker (local volume for now)
+    storage_path = storage_path_for(organization_id, document.id, file.filename)
+    try:
+        ensure_parent_dir(storage_path)
+        async with aiofiles.open(storage_path, "wb") as f:
+            await f.write(content)
+    except OSError as e:
+        logger.error(f"Failed to store upload {document.id}: {e}")
+        document.status = DocumentStatus.FAILED
+        document.error_message = f"Failed to store file: {e}"
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to store uploaded file",
+        )
     
     logger.info(f"Document uploaded: {document.id} ({file.filename})")
     
@@ -156,7 +170,7 @@ async def list_documents(
     filter_params: DocumentFilter = Depends(),
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     List all documents for the current organization
@@ -198,7 +212,7 @@ async def get_document(
     document_id: UUID,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """Get details of a specific document"""
     from sqlalchemy import select
@@ -225,7 +239,7 @@ async def delete_document(
     document_id: UUID,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Delete a document and all its chunks
@@ -248,9 +262,18 @@ async def delete_document(
             detail="Document not found",
         )
     
-    # Delete document (chunks will cascade delete)
+    storage_path = storage_path_for(organization_id, document_id, document.filename)
+    
+    # Delete document (chunks cascade via the FK's ON DELETE CASCADE)
     await db.delete(document)
     await db.commit()
+    
+    try:
+        os.remove(storage_path)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        logger.warning(f"Could not remove stored file {storage_path}: {e}")
     
     logger.info(f"Document deleted: {document_id}")
     
@@ -262,7 +285,7 @@ async def reprocess_document(
     document_id: UUID,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Reprocess a failed document
@@ -299,7 +322,7 @@ async def reprocess_document(
     
     # Re-queue processing task
     try:
-        storage_path = f"/tmp/documents/{organization_id}/{document_id}_{document.filename}"
+        storage_path = storage_path_for(organization_id, document_id, document.filename)
         process_document_task.delay(
             str(document_id),
             storage_path,

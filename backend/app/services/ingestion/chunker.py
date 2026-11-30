@@ -56,15 +56,15 @@ class TextChunker:
             logger.info("Falling back to fixed-size chunking")
             chunks = self._fixed_size_chunk(text)
         
+        # Drop too-small chunks first so chunk_index has no gaps
+        chunks = [c for c in chunks if len(c.content.strip()) >= self.min_chunk_size]
+        
         # Add metadata
         for idx, chunk in enumerate(chunks):
             chunk.metadata["chunk_index"] = idx
             chunk.metadata["filename"] = filename
             chunk.metadata["char_start"] = text.find(chunk.content)
             chunk.metadata["char_end"] = chunk.metadata["char_start"] + len(chunk.content)
-        
-        # Filter out too-small chunks
-        chunks = [c for c in chunks if len(c.content.strip()) >= self.min_chunk_size]
         
         logger.info(f"Created {len(chunks)} chunks from text ({len(text)} chars)")
         return chunks
@@ -140,6 +140,8 @@ class TextChunker:
             if chunk_text:
                 chunks.append(ChunkData(content=chunk_text))
             
-            start = end - self.chunk_overlap
+            if end >= len(text):
+                break  # last window; stepping back by the overlap would re-emit the tail
+            start = max(end - self.chunk_overlap, start + 1)  # always advance
         
         return chunks

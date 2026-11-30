@@ -2,13 +2,15 @@
 
 import uuid
 from typing import Optional
-from datetime import datetime
 
-from sqlalchemy import Float, Integer, String, Text, DateTime, Boolean
+from sqlalchemy import Float, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
+
+
+# created_at / updated_at are inherited from Base (timezone-aware, server default now()).
 
 
 class RequestTrace(Base):
@@ -26,12 +28,12 @@ class RequestTrace(Base):
     endpoint: Mapped[str] = mapped_column(String, nullable=False)
     method: Mapped[str] = mapped_column(String, nullable=False)
     status_code: Mapped[Optional[int]] = mapped_column(Integer)
-    
+
     # Latency metrics (in milliseconds)
     latency_total_ms: Mapped[Optional[float]] = mapped_column(Float)
     latency_retrieval_ms: Mapped[Optional[float]] = mapped_column(Float)
     latency_llm_ms: Mapped[Optional[float]] = mapped_column(Float)
-    
+
     # RAG-specific metrics
     retrieval_scores: Mapped[Optional[list[dict]]] = mapped_column(
         JSONB,
@@ -41,10 +43,8 @@ class RequestTrace(Base):
         JSONB,
         comment="{prompt_tokens, completion_tokens, total_tokens}",
     )
-    
+
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     def __repr__(self) -> str:
         return f"<RequestTrace {self.trace_id} - {self.endpoint} ({self.status_code})>"
@@ -62,25 +62,21 @@ class EvaluationRun(Base):
     run_id: Mapped[str] = mapped_column(String, unique=True, nullable=False, index=True)
     organization_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     dataset_name: Mapped[str] = mapped_column(String, nullable=False)
-    
-    # Aggregate metrics
-    recall_at_k: Mapped[Optional[float]] = mapped_column(Float)
+
+    # Aggregate metrics (NULL when no query in the dataset had ground truth)
+    hit_rate_at_k: Mapped[Optional[float]] = mapped_column(Float)
     precision_at_k: Mapped[Optional[float]] = mapped_column(Float)
     mrr: Mapped[Optional[float]] = mapped_column(Float)
-    ndcg: Mapped[Optional[float]] = mapped_column(Float)
-    
+
     # Query counts
     total_queries: Mapped[Optional[int]] = mapped_column(Integer)
     successful_queries: Mapped[Optional[int]] = mapped_column(Integer)
-    
+
     # Latency stats (stored as JSONB for flexibility)
     latency_stats: Mapped[Optional[dict]] = mapped_column(JSONB)
-    
+
     # Detailed results (optional, can be large)
     detailed_results: Mapped[Optional[list[dict]]] = mapped_column(JSONB)
-    
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     def __repr__(self) -> str:
         return f"<EvaluationRun {self.run_id} - {self.dataset_name}>"
-

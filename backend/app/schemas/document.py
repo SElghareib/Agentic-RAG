@@ -32,7 +32,7 @@ class DocumentResponse(BaseSchema):
 
     id: UUID
     organization_id: UUID
-    uploaded_by: UUID
+    uploaded_by: Optional[UUID] = None
     filename: str
     file_hash: str
     mime_type: str

@@ -87,11 +87,15 @@ async def get_organization_id_from_request(
     org_id_str = request.headers.get("X-Organization-ID") or request.path_params.get("organization_id")
     
     if not org_id_str:
-        # For single-org users, get their first organization
+        # No header: fall back to the user's earliest organization. A user can
+        # belong to several, so don't assume exactly one row.
         result = await db.execute(
-            select(OrganizationMember).where(OrganizationMember.user_id == current_user.id)
+            select(OrganizationMember)
+            .where(OrganizationMember.user_id == current_user.id)
+            .order_by(OrganizationMember.created_at)
+            .limit(1)
         )
-        membership = result.scalar_one_or_none()
+        membership = result.scalars().first()
         
         if not membership:
             raise HTTPException(

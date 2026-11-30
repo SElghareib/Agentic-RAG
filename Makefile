@@ -44,8 +44,8 @@ format: ## Format code with black
 	docker-compose exec backend black app
 	docker-compose exec backend ruff check --fix app
 
-eval: ## Run evaluation pipeline
-	docker-compose exec backend python -m app.evals.runner
+eval: ## Show how to run the retrieval eval (it is an authenticated API endpoint)
+	@echo "POST /api/v1/evals/run with a bearer token; see README 'Evaluation'."
 
 traces: ## Open Jaeger UI for viewing distributed traces
 	@echo "Opening Jaeger UI at http://localhost:16686"
@@ -54,16 +54,12 @@ traces: ## Open Jaeger UI for viewing distributed traces
 clean: ## Remove all containers, volumes, and build artifacts
 	docker-compose down -v
 	rm -rf backend/__pycache__ backend/app/__pycache__ backend/.pytest_cache
-	rm -rf frontend/.next frontend/node_modules
 
 dev-backend: ## Run backend locally (not in docker)
 	cd backend && uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
-dev-frontend: ## Run frontend locally
-	cd frontend && npm run dev
-
 celery-worker: ## Run celery worker locally
-	cd backend && celery -A app.tasks.celery_app worker --loglevel=info --concurrency=2
+	cd backend && celery -A app.tasks.celery_app:celery_app worker --loglevel=info --concurrency=2
 
 redis-cli: ## Open redis-cli
 	docker-compose exec redis redis-cli

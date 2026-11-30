@@ -1,210 +1,72 @@
-# Production-Grade RAG System
+# RAG Assistant
 
-A enterprise-ready Retrieval-Augmented Generation (RAG) system built with FastAPI, Next.js, PostgreSQL/pgvector, and Qwen LLM. This implementation follows Domain-Driven Design (DDD) principles for maintainability and scalability.
+A multi-tenant document Q&A backend: upload PDF / Markdown / TXT / DOCX files, ask questions, get answers grounded in those documents with `[Source N]` citations.
 
-## Why This Architecture?
+**Stack:** FastAPI (async) · PostgreSQL + pgvector · Celery + Redis · BGE-M3 embeddings (local) · Qwen via DashScope's OpenAI-compatible API · OpenTelemetry + Jaeger.
 
-### Hybrid Search Over Pure Vector Search
-Vector search alone fails on:
-- **Exact error codes** (e.g., "ERR-504")
-- **Acronyms and abbreviations** (e.g., "API", "SDK")
-- **Product names and version numbers**
+> **Status: backend only, not yet run end to end.** The code was repaired and checked statically (compile, lint, unit-level checks of pure logic). The full stack has not been booted and no quality or latency numbers have been measured. There is no frontend and there are no tests yet. See [Known limitations](#known-limitations).
 
-Our hybrid approach combines:
-1. **Dense retrieval** (pgvector) for semantic similarity
-2. **Sparse retrieval** (PostgreSQL tsvector/BM25) for exact matching
-3. **Reciprocal Rank Fusion (RRF)** to merge results without tuning weights
-
-### Key Technical Decisions
-
-| Component | Choice | Rationale |
-|-----------|--------|-----------|
-| Task Queue | Celery + Redis | Production-grade async processing with retries |
-| Embeddings | BGE-M3 (local) | Best balance of quality, speed, and cost |
-| LLM | Qwen via DashScope API | Strong performance, no GPU management |
-| Observability | OpenTelemetry + Jaeger | Industry-standard distributed tracing |
-| Auth | JWT + Multi-tenancy | Enterprise security from day one |
-| Streaming | Native SSE | Zero dependencies, full control |
-
-## Architecture
+## How it works
 
 ```
-┌─────────────┐     ┌──────────────┐     ┌─────────────┐
-│   Next.js   │────▶│   FastAPI    │────▶│   Celery    │
-│  Frontend   │◀────│   Backend    │◀────│   Worker    │
-└─────────────┘     └──────────────┘     └─────────────┘
-                           │                    │
-                           ▼                    ▼
-                    ┌──────────────┐     ┌─────────────┐
-                    │  PostgreSQL  │     │    Redis    │
-                    │  + pgvector  │     │   Broker    │
-                    └──────────────┘     └─────────────┘
-                           │
-                           ▼
-                    ┌──────────────┐
-                    │   Jaeger     │
-                    │   Tracing    │
-                    └──────────────┘
+upload ─▶ API: validate, SHA-256 dedup, save file, enqueue ──▶ Celery worker
+                                                               parse ▶ chunk ▶ embed (BGE-M3) ▶ store
+question ─▶ API: guardrails ▶ (rewrite follow-up) ▶ embed query
+            ▶ vector search + keyword search ▶ weighted RRF ▶ relevance filter
+            ▶ prompt ▶ Qwen ▶ [Source N] → structured citations
 ```
 
-## Quick Start
+- **Ingestion** — `pypdf`, `python-docx`, or plain read; paragraph/header-aware chunking with a fixed-size fallback (512 chars, 50 overlap). Runs in Celery, idempotent (a retry replaces the document's chunks), retries transient failures with exponential backoff, marks permanent failures (no text, missing file) `failed` immediately.
+- **Hybrid search** — pgvector cosine search (HNSW index) and Postgres full-text search (`websearch_to_tsquery` + `ts_rank`, which is **not** BM25), fused with weighted Reciprocal Rank Fusion (k = 60, 0.5/0.5 by default, `vector_weight` per request). The two queries run sequentially on one session.
+- **Insufficient evidence** — a result counts only if it has a keyword match or cosine similarity ≥ `RETRIEVAL_MIN_SIMILARITY` (default 0.30, **uncalibrated**). If nothing survives, the API answers "I don't have enough information…" with `insufficient_evidence: true` and does not call the LLM.
+- **Citations** — the model is prompted to write `[Source N]`; the API maps each N to the retrieved chunk and returns `chunk_id`, `document_id`, `filename`, `chunk_index`, `text` (first 500 chars) and score. Markers that point outside the retrieved set are dropped. Citation correctness (does the chunk support the claim?) is not verified.
+- **Multi-turn** — follow-ups are rewritten into standalone queries by the LLM using recent conversation history (up to `MEMORY_WINDOW_SIZE` messages loaded, last 5 sent to the rewriter).
+- **Tenancy** — organization-level isolation: every query is filtered by `organization_id`, and membership is checked from the JWT user. There are no per-document permissions.
+- **Guardrails** — regex checks for common prompt-injection phrases on input (optional LLM check via `GUARDRAILS_USE_LLM`). Output checks exist in code but are not wired into the pipeline.
 
-### Prerequisites
-- Docker & Docker Compose
-- Make (optional but recommended)
-- Qwen API key (DashScope)
-
-### Environment Setup
+## Run it
 
 ```bash
-cp .env.example .env
-# Edit .env with your Qwen API key and other settings
+cp .env.example .env     # set DASHSCOPE_API_KEY; keep QWEN_BASE_URL in the same region as the key
+docker compose up --build
 ```
 
-### Start All Services
+- API docs: http://localhost:8000/docs · Jaeger: http://localhost:16686
+- The first ingestion downloads BGE-M3 (~2 GB) into the `hf_cache` volume.
+- DashScope API keys are region-specific; a key and base URL from different regions return 401.
 
-```bash
-make up          # Start all containers
-make migrate     # Run database migrations
-make logs        # View logs
+Typical flow: `POST /api/v1/auth/register` → `POST /api/v1/auth/login` → `POST /api/v1/auth/organizations` → `POST /api/v1/documents/` (multipart `file`) → poll `GET /api/v1/documents/{id}` until `ready` → `POST /api/v1/chat/` or `/api/v1/chat/stream` with `{"query": "..."}`. Send `X-Organization-ID` if the user belongs to several organizations.
+
+## Evaluation
+
+`POST /api/v1/evals/run` runs the golden dataset (`backend/app/evals/dataset.json`) through retrieval only (no LLM call) and reports hit-rate@k, precision@k and MRR plus retrieval latency. A retrieved chunk is "relevant" if it contains one of the query's `relevant_phrases`. The built-in dataset has **3 questions about this project**, so ingest this README and `docs/` first. It is a smoke test, not a benchmark.
+
+Not implemented: NDCG, LLM-as-judge groundedness/relevance, citation accuracy, hallucination rate.
+
+## Known limitations
+
+- Never booted end to end in the environment where it was repaired: migrations, the Celery worker, embedding and DashScope calls are untested.
+- No test suite; no frontend.
+- Duplicate detection is by file hash within an organization, against `ready` and `processing` documents only.
+- `HYBRID_SEARCH_ALPHA` and `RERANK_TOP_N` settings are unused; there is no reranker.
+- The query-embedding instruction prefix is the English-BGE convention; BGE-M3 does not need it. Worth A/B testing.
+- The relevance threshold is a guess until tuned on labelled data.
+- Rate limiting is per client IP (default 60/min), not per user.
+- PDFs are text-extracted only: no OCR, no table handling, no page numbers in citations.
+
+## Layout
+
 ```
-
-### Access Points
-- **Frontend**: http://localhost:3000
-- **Backend API**: http://localhost:8000
-- **API Docs**: http://localhost:8000/docs
-- **Jaeger UI**: http://localhost:16686
-
-## Project Structure
-
+backend/app/
+  api/routes/    auth, documents, retrieval, chat, conversations, evals
+  core/          config, database, security, observability
+  models/        SQLAlchemy models (JSONB "metadata" columns are the `meta` attribute)
+  services/      ingestion, retrieval, generation, llm, memory, guardrails
+  tasks/         Celery app + ingestion task
+  evals/         dataset + retrieval metrics
+backend/alembic/ migrations (pgvector, HNSW + GIN indexes)
 ```
-qwen-rag-assistant/
-├── backend/
-│   ├── app/
-│   │   ├── api/routes/       # REST endpoints
-│   │   ├── core/             # Config, DB, security
-│   │   ├── models/           # SQLAlchemy ORM
-│   │   ├── schemas/          # Pydantic validation
-│   │   ├── services/         # Business logic
-│   │   │   ├── generation/   # RAG orchestration
-│   │   │   ├── guardrails/   # Safety checks
-│   │   │   ├── ingestion/    # Parsing, chunking, embedding
-│   │   │   ├── llm/          # Qwen provider
-│   │   │   ├── memory/       # Conversation history
-│   │   │   └── retrieval/    # Hybrid search
-│   │   ├── tasks/            # Celery workers
-│   │   └── evals/            # Evaluation framework
-│   ├── tests/
-│   └── Dockerfile
-├── frontend/
-│   ├── src/
-│   │   ├── app/              # Next.js routes
-│   │   ├── components/       # React components
-│   │   ├── hooks/            # Custom hooks
-│   │   └── services/         # API client
-│   └── Dockerfile
-├── docker-compose.yml
-└── Makefile
-```
-
-## Available Commands
-
-```bash
-make up              # Start dev environment
-make down            # Stop all services
-make migrate         # Run DB migrations
-make celery          # Start Celery worker
-make test            # Run tests
-make lint            # Run linters
-make eval            # Run evaluation suite
-make logs            # Follow all logs
-```
-
-## Evaluation Framework
-
-The system includes a comprehensive evaluation pipeline:
-
-```bash
-# Run evaluation against golden dataset
-python -m app.evals.runner
-
-# Sample metrics output:
-{
-  "retrieval": {
-    "recall_at_5": 0.85,
-    "precision_at_5": 0.72,
-    "mrr": 0.78,
-    "ndcg": 0.81
-  },
-  "generation": {
-    "avg_relevance": 4.2,
-    "avg_groundedness": 4.5,
-    "avg_citation_accuracy": 4.3
-  }
-}
-```
-
-## Security Features
-
-- **JWT Authentication**: Secure user sessions
-- **Multi-tenancy**: Organization-level data isolation
-- **Guardrails**: Pre/post-LLM safety checks
-  - Prompt injection detection
-  - PII redaction
-  - Toxic content filtering
-- **Rate Limiting**: Per-user API throttling
-
-## Observability
-
-Every request is traced with:
-- Unique trace IDs
-- Latency breakdown (DB, retrieval, LLM)
-- Token usage tracking
-- Retrieval scores
-
-View traces in Jaeger at http://localhost:16686
-
-## API Examples
-
-### Upload Document
-
-```bash
-curl -X POST http://localhost:8000/api/documents \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -F "file=@document.pdf"
-```
-
-### Chat (Streaming)
-
-```bash
-curl -X POST http://localhost:8000/api/chat/stream \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"query": "How does hybrid search work?"}'
-```
-
-## Portfolio Highlights
-
-This project demonstrates:
-
-1. **Production Architecture**: DDD, async I/O, proper separation of concerns
-2. **Advanced RAG**: Hybrid search, query rewriting, citation parsing
-3. **Enterprise Ready**: Multi-tenancy, auth, guardrails, observability
-4. **Evaluation-Driven**: Golden datasets, IR metrics, LLM-as-judge
-5. **Modern Stack**: FastAPI, Next.js, PostgreSQL/pgvector, Celery
 
 ## License
 
-MIT License - see LICENSE file for details.
-
-## Contributing
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
-"# RAG-main" 
-"# RAG-main" 
-"# RAG-main" 
-"# Nexus-OMS" 
+MIT, see `LICENSE`.

@@ -9,12 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
 from app.api.dependencies import get_current_user, get_organization_id_from_request
+from app.core.database import get_db
 from app.models.user import User
 from app.models.conversation import Conversation, Message
 from app.schemas.common import (
     ConversationCreate,
-    ConversationResponse,
+    ConversationDetailResponse,
     ConversationListResponse,
+    ConversationResponse,
+    ConversationUpdate,
     MessageResponse,
 )
 
@@ -28,7 +31,7 @@ async def create_conversation(
     request: Optional[ConversationCreate] = None,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Create a new conversation session
@@ -41,7 +44,7 @@ async def create_conversation(
         organization_id=organization_id,
         user_id=current_user.id,
         title=request.title if request and request.title else "New Conversation",
-        metadata=request.metadata if request and request.metadata else {},
+        meta=request.metadata if request and request.metadata else {},
     )
     
     db.add(conversation)
@@ -59,7 +62,7 @@ async def list_conversations(
     limit: int = 20,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     List all conversations for the current user
@@ -102,12 +105,12 @@ async def list_conversations(
     )
 
 
-@router.get("/{conversation_id}", response_model=ConversationResponse)
+@router.get("/{conversation_id}", response_model=ConversationDetailResponse)
 async def get_conversation(
     conversation_id: UUID,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Get a specific conversation with its messages
@@ -141,7 +144,7 @@ async def delete_conversation(
     conversation_id: UUID,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Delete a conversation and all its messages
@@ -174,11 +177,10 @@ async def delete_conversation(
 @router.patch("/{conversation_id}", response_model=ConversationResponse)
 async def update_conversation(
     conversation_id: UUID,
-    title: Optional[str] = None,
-    metadata: Optional[dict] = None,
+    update: ConversationUpdate,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Update conversation metadata
@@ -200,13 +202,12 @@ async def update_conversation(
             detail="Conversation not found",
         )
     
-    if title is not None:
-        conversation.title = title
+    if update.title is not None:
+        conversation.title = update.title
     
-    if metadata is not None:
-        if conversation.metadata is None:
-            conversation.metadata = {}
-        conversation.metadata.update(metadata)
+    if update.metadata is not None:
+        # Assign a new dict: in-place mutation of a JSONB value isn't change-tracked
+        conversation.meta = {**(conversation.meta or {}), **update.metadata}
     
     await db.commit()
     await db.refresh(conversation)
@@ -221,7 +222,7 @@ async def get_conversation_messages(
     limit: int = 50,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Get messages for a specific conversation
@@ -229,8 +230,6 @@ async def get_conversation_messages(
     Returns messages in chronological order (oldest first).
     Supports pagination for long conversations.
     """
-    from sqlalchemy.orm import selectinload
-    
     # First verify conversation access
     conv_result = await db.execute(
         select(Conversation).where(

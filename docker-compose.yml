@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # PostgreSQL with pgvector extension
   postgres:
@@ -71,6 +69,8 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
       LLM_PROVIDER: dashscope
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
+      API_SECRET_KEY: ${API_SECRET_KEY:-change-this-in-production}
     ports:
       - "8000:8000"
     depends_on:
@@ -82,6 +82,8 @@ services:
         condition: service_started
     volumes:
       - ./backend:/app
+      - uploads:/data/uploads
+      - hf_cache:/home/appuser/.cache/huggingface
     networks:
       - rag-network
     command: >
@@ -109,6 +111,8 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
       LLM_PROVIDER: dashscope
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
+      API_SECRET_KEY: ${API_SECRET_KEY:-change-this-in-production}
     depends_on:
       postgres:
         condition: service_healthy
@@ -116,33 +120,17 @@ services:
         condition: service_healthy
     volumes:
       - ./backend:/app
+      - uploads:/data/uploads
+      - hf_cache:/home/appuser/.cache/huggingface
     networks:
       - rag-network
-    command: celery -A app.tasks.celery_app worker --loglevel=info --concurrency=2
-
-  # Frontend Next.js
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: rag-frontend
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
-      NEXT_PUBLIC_WS_URL: ws://localhost:8000
-    ports:
-      - "3000:3000"
-    depends_on:
-      - backend
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-    networks:
-      - rag-network
-    command: npm run dev
+    command: celery -A app.tasks.celery_app:celery_app worker --loglevel=info --concurrency=2
 
 volumes:
   postgres_data:
   redis_data:
+  uploads:   # uploaded files, shared by the API and the Celery worker
+  hf_cache:  # downloaded embedding model, shared and reused across restarts
 
 networks:
   rag-network:

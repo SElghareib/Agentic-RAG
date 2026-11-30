@@ -3,7 +3,7 @@
 from typing import Any, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 from app.schemas.common import BaseSchema
 
@@ -32,7 +32,10 @@ class ChunkResponse(BaseSchema):
     content: str
     chunk_index: int
     document_id: UUID
-    metadata: Optional[dict[str, Any]] = None
+    # ORM attribute is `meta` ("metadata" is reserved by SQLAlchemy)
+    metadata: Optional[dict[str, Any]] = Field(
+        default=None, validation_alias=AliasChoices("meta", "metadata")
+    )
 
 
 class RetrievalResult(BaseModel):
@@ -62,4 +65,6 @@ class Citation(BaseModel):
     document_id: UUID
     text: str
     score: float
-    rank: int
+    rank: int  # the N in the answer's [Source N] marker
+    filename: Optional[str] = None
+    chunk_index: Optional[int] = None

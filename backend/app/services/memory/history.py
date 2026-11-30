@@ -4,7 +4,7 @@ import logging
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import select, desc
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.conversation import Conversation, Message
@@ -76,7 +76,7 @@ class ConversationHistoryService:
             conversation_id=conversation_id,
             role=role,
             content=content,
-            metadata=metadata or {},
+            meta=metadata or {},
         )
         
         self.session.add(message)
@@ -85,6 +85,39 @@ class ConversationHistoryService:
         logger.debug(f"Added {role} message to conversation {conversation_id}")
         
         return message
+    
+    async def add_messages(
+        self,
+        conversation_id: UUID,
+        messages: list[dict],
+    ) -> list[Message]:
+        """
+        Add several messages in order.
+        
+        Each dict has role, content and optionally citations and metadata.
+        Rows get distinct created_at values only if flushed separately, so each
+        message is flushed on its own to keep chronological ordering stable.
+        """
+        created = []
+        for m in messages:
+            message = Message(
+                conversation_id=conversation_id,
+                role=m["role"],
+                content=m["content"],
+                citations=m.get("citations"),
+                meta=m.get("metadata") or {},
+            )
+            self.session.add(message)
+            await self.session.flush()
+            created.append(message)
+        
+        # Bump the conversation's updated_at so it sorts by recent activity
+        await self.session.execute(
+            update(Conversation)
+            .where(Conversation.id == conversation_id)
+            .values(updated_at=func.now())
+        )
+        return created
     
     async def create_conversation(
         self,
@@ -120,6 +153,7 @@ class ConversationHistoryService:
         self,
         conversation_id: UUID,
         user_id: UUID,
+        organization_id: Optional[UUID] = None,
     ) -> Optional[Conversation]:
         """
         Get a conversation by ID (with ownership check).
@@ -127,6 +161,7 @@ class ConversationHistoryService:
         Args:
             conversation_id: Conversation UUID
             user_id: User UUID for ownership verification
+            organization_id: If given, the conversation must also belong to it
             
         Returns:
             Conversation or None if not found
@@ -138,6 +173,8 @@ class ConversationHistoryService:
                 Conversation.user_id == user_id,
             )
         )
+        if organization_id is not None:
+            query = query.where(Conversation.organization_id == organization_id)
         
         result = await self.session.execute(query)
         return result.scalar_one_or_none()
@@ -212,8 +249,7 @@ class ConversationHistoryService:
         if not conversation:
             return False
         
-        conversation.title = title
-        conversation.updated_at = None  # Trigger auto-update
+        conversation.title = title  # onupdate=func.now() refreshes updated_at
         
         logger.info(f"Updated conversation title: {title}")
         

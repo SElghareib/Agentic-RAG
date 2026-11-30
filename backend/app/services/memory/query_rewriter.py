@@ -1,7 +1,6 @@
 """Query rewriting for multi-turn conversations"""
 
 import logging
-from typing import Optional
 
 from app.models.conversation import Message
 from app.services.llm.provider import QwenProvider
@@ -77,7 +76,7 @@ class QueryRewriterService:
             if rewritten.lower() == query.lower():
                 return query
             
-            logger.info(f"Successfully rewrote query")
+            logger.info("Successfully rewrote query")
             return rewritten
             
         except Exception as e:

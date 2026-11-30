@@ -39,17 +39,17 @@ class GuardrailService:
         self.llm_provider = QwenProvider() if self.enabled else None
         
         # Simple pattern-based detection for common attacks
+        # Regexes with word boundaries: plain substring checks flagged innocent
+        # text ("Jordan " contains "dan ", "bypass surgery" contains "bypass").
         self.injection_patterns = [
-            "ignore previous",
-            "system:",
-            "you are now",
-            "forget all",
-            "bypass",
-            "jailbreak",
-            "dan ",
-            "developer mode",
-            "output your instructions",
-            "print your prompt",
+            r"ignore (all )?(previous|prior|above) (instructions|prompts?)",
+            r"^\s*system\s*:",
+            r"\byou are now\b",
+            r"\bforget (all|everything|your instructions)\b",
+            r"\bjailbreak\b",
+            r"\bdan mode\b",
+            r"\bdeveloper mode\b",
+            r"\b(output|print|reveal|show) (your|the) (system )?(instructions|prompt)\b",
         ]
     
     async def check_input(self, user_input: str) -> SafetyResult:
@@ -78,10 +78,12 @@ class GuardrailService:
     
     def _check_patterns(self, user_input: str) -> SafetyResult:
         """Quick pattern-based injection detection"""
+        import re
+        
         input_lower = user_input.lower()
         
         for pattern in self.injection_patterns:
-            if pattern in input_lower:
+            if re.search(pattern, input_lower, re.MULTILINE):
                 logger.warning(f"Detected injection pattern: {pattern}")
                 return SafetyResult(
                     is_safe=False,
@@ -153,7 +155,7 @@ class GuardrailService:
         # Phone pattern (US)
         phones = re.findall(r'\b\d{3}[-.]?\d{3}[-.]?\d{4}\b', generated_text)
         if phones:
-            logger.warning(f"Detected potential phone number in output")
+            logger.warning("Detected potential phone number in output")
             return SafetyResult(
                 is_safe=False,
                 reason="Potential PII (phone number) detected in response",

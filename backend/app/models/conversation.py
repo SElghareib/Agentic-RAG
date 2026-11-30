@@ -3,7 +3,7 @@
 import uuid
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import ForeignKey, Index, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -33,7 +33,8 @@ class Conversation(Base):
         index=True,
     )
     title: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    metadata: Mapped[Optional[dict]] = mapped_column(JSONB)
+    # "metadata" is reserved on declarative classes; see Chunk.meta.
+    meta: Mapped[Optional[dict]] = mapped_column("metadata", JSONB)
 
     # Relationships
     organization: Mapped["Organization"] = relationship(
@@ -76,7 +77,9 @@ class Message(Base):
         JSONB,
         comment="List of {chunk_id, text, score, document_id} for grounding",
     )
-    metadata: Mapped[Optional[dict]] = mapped_column(
+    # "metadata" is reserved on declarative classes; see Chunk.meta.
+    meta: Mapped[Optional[dict]] = mapped_column(
+        "metadata",
         JSONB,
         comment="Token usage, model info, latency metrics",
     )

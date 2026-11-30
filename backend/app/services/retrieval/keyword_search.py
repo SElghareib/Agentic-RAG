@@ -4,7 +4,7 @@ import logging
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.chunk import Chunk
@@ -86,7 +86,6 @@ class KeywordSearchService:
         
         Removes operators and special characters that could break parsing.
         """
-        import re
         
         # Remove common tsquery operators
         operators = ["&", "|", "!", "(", ")", ":", "'", "<->"]
@@ -99,6 +98,3 @@ class KeywordSearchService:
         
         return sanitized
 
-
-# Import func here to avoid circular imports
-from sqlalchemy import func

@@ -1,14 +1,11 @@
 """Document parser for extracting text from various file formats"""
 
 import logging
-import tempfile
-from pathlib import Path
 from typing import Optional
 
 import aiofiles
-from markdown import markdown
+from docx import Document as DocxDocument  # provided by the python-docx package
 from pypdf import PdfReader
-from python_docx import Document as DocxDocument
 
 logger = logging.getLogger(__name__)
 

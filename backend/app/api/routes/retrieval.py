@@ -2,13 +2,13 @@
 
 import logging
 import time
-from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_user, get_organization_id_from_request
+from app.core.database import get_db
 from app.models.user import User
 from app.schemas.retrieval import (
     RetrievalRequest,
@@ -29,12 +29,12 @@ async def search(
     request: RetrievalRequest,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Perform hybrid search across indexed documents
     
-    Combines vector similarity search with keyword (BM25) search using
+    Combines vector similarity search with keyword (Postgres full-text, ts_rank) search using
     Reciprocal Rank Fusion (RRF) to produce ranked results.
     
     Useful for debugging retrieval quality before integrating with LLM.
@@ -49,7 +49,7 @@ async def search(
         logger.error(f"Embedding generation failed: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate query embedding: {str(e)}",
+            detail="Failed to generate query embedding",
         )
     
     # Perform hybrid search
@@ -67,7 +67,7 @@ async def search(
         logger.error(f"Hybrid search failed: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Search failed: {str(e)}",
+            detail="Search failed",
         )
     
     # Format results
@@ -80,9 +80,11 @@ async def search(
                 content=chunk.content,
                 chunk_index=chunk.chunk_index,
                 document_id=chunk.document_id,
-                metadata=chunk.metadata,
+                metadata=chunk.meta,
             ),
             hybrid_score=item["hybrid_score"],
+            vector_score=item.get("vector_score"),
+            keyword_score=item.get("keyword_score"),
             rank=rank,
         ))
     
@@ -96,8 +98,8 @@ async def search(
         query=request.query,
         results=formatted_results,
         total_time_ms=total_time_ms,
-        vector_results_count=len(results),
-        keyword_results_count=len(results),  # Simplified; actual counts from individual searches
+        vector_results_count=sum(1 for r in results if r.get("vector_score") is not None),
+        keyword_results_count=sum(1 for r in results if r.get("keyword_score") is not None),
     )
 
 
@@ -106,7 +108,7 @@ async def get_chunk(
     chunk_id: UUID,
     current_user: User = Depends(get_current_user),
     organization_id: UUID = Depends(get_organization_id_from_request),
-    db: AsyncSession = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """Get a specific chunk by ID"""
     from sqlalchemy import select
@@ -131,5 +133,5 @@ async def get_chunk(
         "content": chunk.content,
         "chunk_index": chunk.chunk_index,
         "document_id": chunk.document_id,
-        "metadata": chunk.metadata,
+        "metadata": chunk.meta,
     }

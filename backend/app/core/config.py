@@ -13,6 +13,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
+        extra="ignore",  # a shared .env may hold keys (e.g. compose variables) this app doesn't read
     )
 
     # Application
@@ -35,6 +36,7 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # Observability (OpenTelemetry/Jaeger)
+    OTEL_SERVICE_NAME: str = "rag-backend"
     OTEL_EXPORTER_ENDPOINT: Optional[str] = "http://jaeger:4317"  # OTLP gRPC endpoint
     OTEL_AUTH_TOKEN: Optional[str] = None
 
@@ -43,11 +45,14 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
-    # Rate Limiting
+    # Rate Limiting (per client IP)
     RATE_LIMIT_PER_MINUTE: int = 60
 
     # File Upload
     MAX_FILE_SIZE_MB: int = 50
+    # Uploaded files must live on storage shared by the API and the Celery worker
+    # (a named volume in docker-compose); they run in separate containers.
+    UPLOAD_DIR: str = "/data/uploads"
     ALLOWED_MIME_TYPES: List[str] = [
         "application/pdf",
         "text/markdown",
@@ -61,20 +66,32 @@ class Settings(BaseSettings):
     EMBEDDING_BATCH_SIZE: int = 32
     EMBEDDING_DEVICE: str = "cpu"  # cpu or cuda
 
-    # LLM Configuration (DashScope/Qwen)
+    # LLM Configuration (DashScope/Qwen, OpenAI-compatible endpoint)
     LLM_PROVIDER: str = "dashscope"
     DASHSCOPE_API_KEY: Optional[str] = None
+    # DashScope keys are region-specific; the base URL must match the key's region:
+    #   Singapore:       https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+    #   China (Beijing): https://dashscope.aliyuncs.com/compatible-mode/v1
+    QWEN_BASE_URL: str = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
     QWEN_MODEL: str = "qwen-max"
     LLM_MAX_TOKENS: int = 2048
     LLM_TEMPERATURE: float = 0.7
     LLM_TIMEOUT_SECONDS: int = 60
 
+    # Guardrails
+    GUARDRAILS_ENABLED: bool = True
+    GUARDRAILS_USE_LLM: bool = False  # extra LLM call per request; pattern checks only by default
+
     # RAG Configuration
     CHUNK_SIZE: int = 512
     CHUNK_OVERLAP: int = 50
     RETRIEVAL_TOP_K: int = 5
-    RERANK_TOP_N: int = 3
-    HYBRID_SEARCH_ALPHA: float = 0.5  # Weight for vector search (1-alpha for keyword)
+    RERANK_TOP_N: int = 3  # not used yet: there is no reranking step
+    HYBRID_SEARCH_ALPHA: float = 0.5  # not used yet: callers pass vector_weight directly
+    # A retrieved chunk with no keyword match must reach this cosine similarity to count
+    # as evidence. UNCALIBRATED starting value: tune it on a labelled eval set.
+    RETRIEVAL_MIN_SIMILARITY: float = 0.30
+    RAG_MAX_CONTEXT_CHARS: int = 4000  # total characters of retrieved context sent to the LLM
 
     # Conversation Memory
     MEMORY_WINDOW_SIZE: int = 10  # Number of messages to keep in context

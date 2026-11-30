@@ -1,6 +1,5 @@
 """Prompt templates for RAG generation with strict groundedness enforcement"""
 
-from typing import Optional
 
 
 class PromptTemplates:

@@ -1,20 +1,19 @@
 """Authentication routes for user registration, login, and organization management"""
 
 import logging
-from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_db_session, get_current_user
+from app.api.dependencies import get_current_user
+from app.core.database import get_db
 from app.core.security import create_access_token, verify_password, get_password_hash
 from app.models.user import User, Organization, OrganizationMember
 from app.schemas.auth import (
     Token,
     UserCreate,
-    UserLogin,
     UserResponse,
     OrganizationCreate,
     OrganizationResponse,
@@ -30,7 +29,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     user_data: UserCreate,
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """Register a new user account
     
@@ -70,7 +69,7 @@ async def register(
 @router.post("/login", response_model=Token)
 async def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """Login and receive JWT access token
     
@@ -118,7 +117,7 @@ async def get_current_user_info(
 async def create_organization(
     org_data: OrganizationCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """Create a new organization
     
@@ -164,7 +163,7 @@ async def create_organization(
 @router.get("/organizations", response_model=list[OrganizationResponse])
 async def list_user_organizations(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """List all organizations the current user belongs to"""
     from sqlalchemy import select
@@ -184,7 +183,7 @@ async def list_user_organizations(
 async def get_organization(
     org_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """Get details of a specific organization"""
     from sqlalchemy import select

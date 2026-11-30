@@ -4,10 +4,6 @@ FROM python:3.11-slim
 RUN apt-get update && apt-get install -y \
     build-essential \
     libpq-dev \
-    libmagic1 \
-    libpoppler-cpp-dev \
-    tesseract-ocr \
-    libreoffice \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -15,14 +11,17 @@ WORKDIR /app
 # Install Python dependencies
 COPY pyproject.toml .
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir --only-binary=:all: torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu && \
+    pip install --no-cache-dir --only-binary=:all: torch --index-url https://download.pytorch.org/whl/cpu && \
     pip install --no-cache-dir ".[dev]"
 
 # Copy application code
 COPY . .
 
-# Create non-root user for security
-RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+# Create non-root user for security. /data/uploads is shared with the Celery worker
+# through a named volume (created owned by appuser because it exists in the image).
+RUN useradd -m -u 1000 appuser \
+    && mkdir -p /data/uploads \
+    && chown -R appuser:appuser /app /data
 USER appuser
 
 # Expose port
