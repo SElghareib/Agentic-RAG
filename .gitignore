@@ -45,3 +45,7 @@ target/
 .mypy_cache/
 .pytest_cache/
 .gradle/
+# Next.js / TypeScript build output
+.next/
+*.tsbuildinfo
+next-env.d.ts
