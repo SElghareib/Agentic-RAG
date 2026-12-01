@@ -126,6 +126,25 @@ services:
       - rag-network
     command: celery -A app.tasks.celery_app:celery_app worker --loglevel=info --concurrency=2
 
+  # Frontend (Next.js dev server)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: rag-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - rag-network
+
 volumes:
   postgres_data:
   redis_data:

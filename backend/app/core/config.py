@@ -94,6 +94,10 @@ class Settings(BaseSettings):
     # A retrieved chunk with no keyword match must reach this cosine similarity to count
     # as evidence. UNCALIBRATED starting value: tune it on a labelled eval set.
     RETRIEVAL_MIN_SIMILARITY: float = 0.30
+    # Optional cross-encoder reranking (off by default; unevaluated, see Reranker docstring)
+    RERANK_ENABLED: bool = False
+    RERANK_MODEL: str = "BAAI/bge-reranker-v2-m3"
+    RERANK_CANDIDATES: int = 20  # fused candidates fed to the reranker
     RAG_MAX_CONTEXT_CHARS: int = 4000  # total characters of retrieved context sent to the LLM
 
     # Conversation Memory

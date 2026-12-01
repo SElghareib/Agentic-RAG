@@ -15,6 +15,7 @@ from app.services.ingestion.embedder import EmbeddingService
 from app.services.llm.prompts import PromptTemplates
 from app.services.llm.provider import QwenProvider
 from app.services.retrieval.hybrid_search import HybridSearchService
+from app.services.retrieval.reranker import Reranker
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,7 @@ class RAGService:
         self.session = session
         self.embedder = EmbeddingService()
         self.hybrid_search = HybridSearchService(session)
+        self.reranker = Reranker()
         self.llm_provider = QwenProvider()
         self.guardrails = GuardrailService()
 
@@ -79,7 +81,7 @@ class RAGService:
             query=query,
             query_embedding=query_embedding,
             organization_id=organization_id,
-            top_k=top_k,
+            top_k=max(top_k, settings.RERANK_CANDIDATES) if settings.RERANK_ENABLED else top_k,
             document_ids=document_ids,
             user_id=user_id,
         )
@@ -92,7 +94,10 @@ class RAGService:
         ]
         if len(kept) < len(results):
             logger.info(f"Relevance filter dropped {len(results) - len(kept)} of {len(results)} results")
-        return kept
+
+        if settings.RERANK_ENABLED:
+            return await self.reranker.rerank(query, kept, top_k)
+        return kept[:top_k]
 
     # ------------------------------------------------------------------ prompting
 

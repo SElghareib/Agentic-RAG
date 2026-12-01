@@ -2,9 +2,9 @@
 
 A multi-tenant document Q&A backend: upload PDF / Markdown / TXT / DOCX files, ask questions, get answers grounded in those documents with `[Source N]` citations.
 
-**Stack:** FastAPI (async) · PostgreSQL + pgvector · Celery + Redis · BGE-M3 embeddings (local) · Qwen via DashScope's OpenAI-compatible API · OpenTelemetry + Jaeger.
+**Stack:** Next.js (minimal UI) · FastAPI (async) · PostgreSQL + pgvector · Celery + Redis · BGE-M3 embeddings (local) · Qwen via DashScope's OpenAI-compatible API · OpenTelemetry + Jaeger.
 
-> **Status: backend only, not yet run end to end.** The code was repaired and checked statically (compile, lint, unit tests of pure logic). The full stack has not been booted and no quality or latency numbers have been measured. There is no frontend. See [Known limitations](#known-limitations).
+> **Status: not yet run end to end.** The backend was repaired and checked statically (compile, lint, unit tests of pure logic). The frontend was written without ever being installed, type-checked or opened in a browser. The full stack has not been booted and no quality or latency numbers have been measured. See [Known limitations](#known-limitations).
 
 ## How it works
 
@@ -31,7 +31,7 @@ cp .env.example .env     # set DASHSCOPE_API_KEY; keep QWEN_BASE_URL in the same
 docker compose up --build
 ```
 
-- API docs: http://localhost:8000/docs · Jaeger: http://localhost:16686
+- UI: http://localhost:3000 · API docs: http://localhost:8000/docs · Jaeger: http://localhost:16686
 - The first ingestion downloads BGE-M3 (~2 GB) into the `hf_cache` volume.
 - DashScope API keys are region-specific; a key and base URL from different regions return 401.
 
@@ -47,9 +47,9 @@ Not implemented: NDCG, LLM-as-judge groundedness/relevance, citation accuracy, h
 
 - Never booted end to end in the environment where it was repaired: migrations, the Celery worker, embedding and DashScope calls are untested.
 - Tests cover pure logic only (chunking, metrics, guardrail patterns, citation mapping, access clause, storage paths); no integration tests. Some skip when dependencies aren't installed. Run `pytest` inside the backend container.
-- No frontend.
+- The frontend is a minimal single-page UI (login, upload, document list, streaming chat with sources). It has no lockfile, no tests, and has never been built.
 - Duplicate detection is by file hash within an organization, against `ready` and `processing` documents only.
-- No reranker.
+- Reranking is optional and off by default (`RERANK_ENABLED=true` loads `BAAI/bge-reranker-v2-m3`). It is unevaluated: compare `/evals/run` with it on and off and keep it only if the numbers improve.
 - The query-embedding instruction prefix is the English-BGE convention; BGE-M3 does not need it. Worth A/B testing.
 - The relevance threshold is a guess until tuned on labelled data.
 - Rate limiting is per client IP (default 60/min), not per user.
@@ -64,6 +64,7 @@ backend/app/
   models/        SQLAlchemy models (JSONB "metadata" columns are the `meta` attribute)
   services/      ingestion, retrieval, generation, llm, memory, guardrails
   tasks/         Celery app + ingestion task
+frontend/src/    Next.js app (app/, components/, lib/api.ts)
   evals/         dataset + retrieval metrics
 backend/alembic/ migrations (pgvector, HNSW + GIN indexes)
 ```
