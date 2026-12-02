@@ -69,6 +69,11 @@ frontend/src/    Next.js app (app/, components/, lib/api.ts)
 backend/alembic/ migrations (pgvector, HNSW + GIN indexes)
 ```
 
+## Documentation
+
+- [Architecture](docs/architecture.md) · [Decision records](docs/adr/README.md) · [Observability](docs/observability.md)
+- [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+
 ## License
 
 MIT, see `LICENSE`.

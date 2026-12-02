@@ -242,3 +242,5 @@ from opentelemetry.exporter.prometheus import PrometheusMetricReader
 - [OpenTelemetry Documentation](https://opentelemetry.io/docs/)
 - [Jaeger Documentation](https://www.jaegertracing.io/docs/)
 - [OTLP Protocol Specification](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/protocol/otlp.md)
+
+> **Accuracy note:** the stack is auto-instrumented (FastAPI, SQLAlchemy, Redis, HTTPX, Celery) but has no custom spans for retrieval or generation phases, and the `request_traces` table is not written by any code yet. [`architecture.md`](architecture.md) describes the current state.
