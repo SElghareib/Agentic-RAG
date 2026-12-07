@@ -1,39 +1,36 @@
-"""Hybrid search combining vector and keyword results using Reciprocal Rank Fusion (RRF)"""
+"""Hybrid search combining vector and keyword results using weighted Reciprocal Rank Fusion (RRF)"""
 
-import asyncio
 import logging
 from typing import Optional
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.chunk import Chunk
-from app.services.retrieval.vector_search import VectorSearchService
 from app.services.retrieval.keyword_search import KeywordSearchService
+from app.services.retrieval.vector_search import VectorSearchService
 
 logger = logging.getLogger(__name__)
 
 
 class HybridSearchService:
     """
-    Combines vector and keyword search results using Reciprocal Rank Fusion (RRF).
-    
-    RRF Formula: score(d) = Σ 1 / (k + rank_i(d))
-    
-    Where:
-    - k is a constant (typically 60) that dampens the effect of outliers
-    - rank_i(d) is the rank of document d in result list i
-    
-    This approach:
-    - Balances semantic similarity (vector) with exact matching (keyword)
-    - Is parameter-free (no need to tune weights)
-    - Handles cases where one method fails but the other succeeds
+    Combines vector and keyword search results using weighted Reciprocal Rank Fusion.
+
+    RRF: score(d) = Σ weight_i / (k + rank_i(d)), with k = 60.
+
+    - Vector search: pgvector cosine distance (semantic similarity)
+    - Keyword search: Postgres full-text search ranked with ts_rank (not BM25)
+
+    The two searches run one after the other: an AsyncSession cannot run
+    concurrent operations, so asyncio.gather on one session would fail.
     """
 
     def __init__(self, session: AsyncSession, rrf_k: int = 60):
         self.session = session
         self.rrf_k = rrf_k
-        
+
         self.vector_search = VectorSearchService(session)
         self.keyword_search = KeywordSearchService(session)
 
@@ -43,98 +40,77 @@ class HybridSearchService:
         query_embedding: list[float],
         organization_id: UUID,
         top_k: int = 5,
-        vector_weight: float = 0.5,
+        vector_weight: Optional[float] = None,
         document_ids: Optional[list[UUID]] = None,
+        user_id: Optional[UUID] = None,
     ) -> list[dict]:
         """
-        Perform hybrid search combining vector and keyword results.
-        
-        Args:
-            query: Original search query (for keyword search)
-            query_embedding: Query embedding vector (for vector search)
-            organization_id: Organization UUID for filtering
-            top_k: Final number of results to return
-            vector_weight: Weight for vector search (1-weight for keyword)
-            document_ids: Optional document ID filter
-            
-        Returns:
-            List of dicts with chunk data and hybrid scores
+        Returns up to top_k dicts, best first, each with:
+        chunk, hybrid_score, vector_score (cosine similarity, None if the chunk
+        was not in the vector candidates), keyword_score (ts_rank, None if no
+        keyword match), content, metadata, document_id.
         """
-        # Run both searches in parallel
-        vector_results, keyword_results = await asyncio.gather(
-            self.vector_search.search(
-                query_embedding=query_embedding,
-                organization_id=organization_id,
-                top_k=top_k * 2,  # Get more for fusion
-                document_ids=document_ids,
-            ),
-            self.keyword_search.search(
-                query=query,
-                organization_id=organization_id,
-                top_k=top_k * 2,
-                document_ids=document_ids,
-            ),
-            return_exceptions=True,
-        )
-        
-        # Handle exceptions gracefully
-        if isinstance(vector_results, Exception):
-            logger.error(f"Vector search failed: {vector_results}")
+        if vector_weight is None:
+            vector_weight = settings.HYBRID_SEARCH_ALPHA
+        candidates = top_k * 2  # fetch more than top_k so fusion has something to merge
+
+        # Each search runs in a SAVEPOINT: if its SQL fails, only the savepoint rolls
+        # back (a failed statement otherwise poisons the whole transaction, and a full
+        # rollback would also discard the caller's pending writes).
+        try:
+            async with self.session.begin_nested():
+                vector_results = await self.vector_search.search(
+                    query_embedding=query_embedding,
+                    organization_id=organization_id,
+                    top_k=candidates,
+                    document_ids=document_ids,
+                    user_id=user_id,
+                )
+        except Exception as e:
+            logger.error(f"Vector search failed: {e}", exc_info=True)
             vector_results = []
-        if isinstance(keyword_results, Exception):
-            logger.error(f"Keyword search failed: {keyword_results}")
+
+        try:
+            async with self.session.begin_nested():
+                keyword_results = await self.keyword_search.search(
+                    query=query,
+                    organization_id=organization_id,
+                    top_k=candidates,
+                    document_ids=document_ids,
+                    user_id=user_id,
+                )
+        except Exception as e:
+            logger.error(f"Keyword search failed: {e}", exc_info=True)
             keyword_results = []
-        
-        # Apply RRF
-        rrf_scores = self._reciprocal_rank_fusion(
-            vector_results=vector_results,
-            keyword_results=keyword_results,
-            vector_weight=vector_weight,
+
+        fused: dict[UUID, dict] = {}
+        keyword_weight = 1.0 - vector_weight
+
+        for rank, (chunk, sim) in enumerate(vector_results, start=1):
+            entry = fused.setdefault(chunk.id, self._new_entry(chunk))
+            entry["vector_score"] = sim
+            entry["hybrid_score"] += vector_weight / (self.rrf_k + rank)
+
+        for rank, (chunk, ts_rank) in enumerate(keyword_results, start=1):
+            entry = fused.setdefault(chunk.id, self._new_entry(chunk))
+            entry["keyword_score"] = ts_rank
+            entry["hybrid_score"] += keyword_weight / (self.rrf_k + rank)
+
+        results = sorted(fused.values(), key=lambda e: e["hybrid_score"], reverse=True)[:top_k]
+        logger.info(
+            f"Hybrid search: {len(vector_results)} vector + {len(keyword_results)} keyword "
+            f"-> {len(results)} fused"
         )
-        
-        # Sort by RRF score descending
-        sorted_chunks = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
-        
-        # Build final results
-        results = []
-        for chunk, score in sorted_chunks[:top_k]:
-            results.append({
-                "chunk": chunk,
-                "hybrid_score": score,
-                "content": chunk.content,
-                "metadata": chunk.metadata,
-                "document_id": chunk.document_id,
-            })
-        
-        logger.info(f"Hybrid search returned {len(results)} results")
-        
         return results
 
-    def _reciprocal_rank_fusion(
-        self,
-        vector_results: list[tuple[Chunk, float]],
-        keyword_results: list[tuple[Chunk, float]],
-        vector_weight: float = 0.5,
-    ) -> dict[Chunk, float]:
-        """
-        Apply Reciprocal Rank Fusion to combine results.
-        
-        Returns dict mapping Chunk -> RRF score
-        """
-        from collections import defaultdict
-        
-        rrf_scores: defaultdict[Chunk, float] = defaultdict(float)
-        
-        # Process vector results
-        for rank, (chunk, _) in enumerate(vector_results, start=1):
-            # Weighted RRF score
-            score = vector_weight / (self.rrf_k + rank)
-            rrf_scores[chunk] += score
-        
-        # Process keyword results
-        keyword_weight = 1.0 - vector_weight
-        for rank, (chunk, _) in enumerate(keyword_results, start=1):
-            score = keyword_weight / (self.rrf_k + rank)
-            rrf_scores[chunk] += score
-        
-        return dict(rrf_scores)
+    @staticmethod
+    def _new_entry(chunk: Chunk) -> dict:
+        return {
+            "chunk": chunk,
+            "hybrid_score": 0.0,
+            "vector_score": None,
+            "keyword_score": None,
+            "content": chunk.content,
+            "metadata": chunk.meta,
+            "document_id": chunk.document_id,
+        }

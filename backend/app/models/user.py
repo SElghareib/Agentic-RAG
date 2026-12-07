@@ -10,8 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 if TYPE_CHECKING:
-    from app.models.document import Document
     from app.models.conversation import Conversation
+    from app.models.document import Document
 
 
 class User(Base):
@@ -108,4 +108,6 @@ class OrganizationMember(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<OrganizationMember user={self.user_id} org={self.organization_id} role={self.role}>"
+        return (
+            f"<OrganizationMember user={self.user_id} org={self.organization_id} role={self.role}>"
+        )

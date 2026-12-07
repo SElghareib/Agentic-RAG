@@ -19,7 +19,6 @@ from app.models.base import Base
 
 if TYPE_CHECKING:
     from app.models.document import Document
-    from app.models.user import Organization
 
 
 class Chunk(Base):
@@ -43,17 +42,21 @@ class Chunk(Base):
     )
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    metadata: Mapped[Optional[dict]] = mapped_column(
+    # "metadata" is a reserved attribute name on SQLAlchemy declarative classes
+    # (it holds the MetaData object), so the attribute is `meta` while the
+    # database column keeps the name "metadata".
+    meta: Mapped[Optional[dict]] = mapped_column(
+        "metadata",
         JSONB,
-        comment="Page numbers, section headers, bounding boxes, etc.",
+        comment="Chunk index, filename, character offsets, etc.",
     )
     # BGE-M3 uses 1024 dimensions; configurable via settings
     embedding: Mapped[Optional[list[float]]] = mapped_column(Vector(dim=1024))
     embedding_norm: Mapped[Optional[float]] = mapped_column(
         Float,
-        comment="Pre-computed L2 norm for faster cosine similarity",
+        comment="Pre-computed L2 norm of the embedding",
     )
-    # Generated tsvector column for full-text search (BM25-style)
+    # Generated tsvector column for full-text search (ts_rank scoring)
     keywords: Mapped[str] = mapped_column(
         TSVECTOR,
         Computed("to_tsvector('english', content)", persisted=True),
@@ -63,14 +66,10 @@ class Chunk(Base):
     document: Mapped["Document"] = relationship(
         back_populates="chunks",
     )
-    organization: Mapped["Organization"] = relationship(
-        back_populates="documents",
-    )
 
     __table_args__ = (
-        Index("ix_chunks_document_id", "document_id"),
-        Index("ix_chunks_org_id", "organization_id"),
-        # GIN index for full-text search
+        # GIN index for full-text search (the document_id / organization_id
+        # indexes come from index=True on the columns above)
         Index("ix_chunks_keywords", "keywords", postgresql_using="gin"),
     )
 

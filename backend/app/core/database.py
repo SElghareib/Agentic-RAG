@@ -4,17 +4,15 @@ from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import settings
 
-
-# Instrument SQLAlchemy for OpenTelemetry
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.DEBUG,
@@ -23,28 +21,20 @@ engine = create_async_engine(
     max_overflow=20,
 )
 
-# Instrument the sync engine for telemetry (used by Alembic)
-sync_engine = engine.sync_engine
-SQLAlchemyInstrumentor().instrument(engine=sync_engine)
+# Instrument the sync engine underneath the async one for OpenTelemetry
+SQLAlchemyInstrumentor().instrument(engine=engine.sync_engine)
 
-# Async session factory
+# Async session factory (SQLAlchemy 2.0 sessions have no `autocommit` argument)
 async_session_maker = async_sessionmaker(
     engine,
     class_=AsyncSession,
     expire_on_commit=False,
-    autocommit=False,
     autoflush=False,
 )
 
 
-class Base(DeclarativeBase):
-    """Declarative base for SQLAlchemy models"""
-
-    pass
-
-
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Dependency for getting async database sessions"""
+    """FastAPI dependency that yields an async database session"""
     async with async_session_maker() as session:
         try:
             yield session
@@ -52,8 +42,6 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
-        finally:
-            await session.close()
 
 
 @asynccontextmanager
@@ -66,15 +54,13 @@ async def get_db_context() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
-        finally:
-            await session.close()
 
 
 async def init_db() -> None:
-    """Initialize database connection and run health check"""
+    """Verify the database connection at startup"""
     try:
         async with engine.begin() as conn:
-            await conn.execute("SELECT 1")
+            await conn.execute(text("SELECT 1"))
         print("✓ Database connection established")
     except Exception as e:
         print(f"✗ Database connection failed: {e}")

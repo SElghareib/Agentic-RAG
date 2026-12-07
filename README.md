@@ -1,210 +1,105 @@
-# Production-Grade RAG System
+# Agentic RAG
 
-A enterprise-ready Retrieval-Augmented Generation (RAG) system built with FastAPI, Next.js, PostgreSQL/pgvector, and Qwen LLM. This implementation follows Domain-Driven Design (DDD) principles for maintainability and scalability.
+A multi-tenant document Q&A backend with hybrid retrieval, asynchronous ingestion, document-level access control, and source-linked answers.
 
-## Why This Architecture?
+**Stack:** Next.js · FastAPI · PostgreSQL + pgvector · Celery + Redis · local BGE-M3 embeddings · Qwen via DashScope · OpenTelemetry + Jaeger.
 
-### Hybrid Search Over Pure Vector Search
-Vector search alone fails on:
-- **Exact error codes** (e.g., "ERR-504")
-- **Acronyms and abbreviations** (e.g., "API", "SDK")
-- **Product names and version numbers**
+## Status
 
-Our hybrid approach combines:
-1. **Dense retrieval** (pgvector) for semantic similarity
-2. **Sparse retrieval** (PostgreSQL tsvector/BM25) for exact matching
-3. **Reciprocal Rank Fusion (RRF)** to merge results without tuning weights
+- Backend and frontend dependencies are locked.
+- Backend lint, formatting, and **40 tests** pass, including real PostgreSQL integration tests.
+- Database migrations pass on PostgreSQL 17 + pgvector.
+- The Next.js production build passes.
+- A 50-question retrieval corpus and offline benchmark runner are included.
+- The full Docker Compose stack and real-model benchmark have **not** yet been verified in a clean environment. BGE-M3 requires a machine with at least 4 GB RAM; the current validation environment has 2 GB.
 
-### Key Technical Decisions
+See [known limitations](#known-limitations) before using “production-ready” language.
 
-| Component | Choice | Rationale |
-|-----------|--------|-----------|
-| Task Queue | Celery + Redis | Production-grade async processing with retries |
-| Embeddings | BGE-M3 (local) | Best balance of quality, speed, and cost |
-| LLM | Qwen via DashScope API | Strong performance, no GPU management |
-| Observability | OpenTelemetry + Jaeger | Industry-standard distributed tracing |
-| Auth | JWT + Multi-tenancy | Enterprise security from day one |
-| Streaming | Native SSE | Zero dependencies, full control |
+## How it works
 
-## Architecture
-
-```
-┌─────────────┐     ┌──────────────┐     ┌─────────────┐
-│   Next.js   │────▶│   FastAPI    │────▶│   Celery    │
-│  Frontend   │◀────│   Backend    │◀────│   Worker    │
-└─────────────┘     └──────────────┘     └─────────────┘
-                           │                    │
-                           ▼                    ▼
-                    ┌──────────────┐     ┌─────────────┐
-                    │  PostgreSQL  │     │    Redis    │
-                    │  + pgvector  │     │   Broker    │
-                    └──────────────┘     └─────────────┘
-                           │
-                           ▼
-                    ┌──────────────┐
-                    │   Jaeger     │
-                    │   Tracing    │
-                    └──────────────┘
+```text
+upload → validate + hash → save → Celery → parse → chunk → embed → transactional store
+question → guardrails → optional rewrite → embed → vector + keyword → RRF
+         → evidence gate → optional rerank → Qwen → structured citations
 ```
 
-## Quick Start
+- **Formats:** PDF (text only), Markdown, TXT, DOCX; 50 MB default limit.
+- **Chunking:** custom header/paragraph chunking with a 512-character, 50-overlap fallback.
+- **Embeddings:** local `BAAI/bge-m3`, 1,024 dimensions, normalized vectors.
+- **Hybrid retrieval:** pgvector cosine search + PostgreSQL `websearch_to_tsquery`/`ts_rank`, fused with weighted RRF (`k=60`, default 0.5/0.5).
+- **Evidence gate:** keyword match or cosine similarity ≥ 0.30; uncalibrated.
+- **Access control:** organization scope plus `organization`/`private` document visibility.
+- **Citations:** `[Source N]` markers map to chunk/document IDs, filenames, indexes, and excerpts.
+- **Ingestion reliability:** retries, idempotent chunk replacement, SHA-256 dedup, and database uniqueness constraints.
 
-### Prerequisites
-- Docker & Docker Compose
-- Make (optional but recommended)
-- Qwen API key (DashScope)
-
-### Environment Setup
+## Quick start
 
 ```bash
 cp .env.example .env
-# Edit .env with your Qwen API key and other settings
+# Set DASHSCOPE_API_KEY and a strong API_SECRET_KEY
+docker compose up --build
 ```
 
-### Start All Services
+- UI: http://localhost:3000
+- API docs: http://localhost:8000/docs
+- Jaeger: http://localhost:16686
+
+The first ingestion downloads BGE-M3 (~2.2 GB). Allow at least 4 GB RAM.
+
+Detailed instructions: [Quickstart](docs/quickstart.md).
+
+## Verify locally
 
 ```bash
-make up          # Start all containers
-make migrate     # Run database migrations
-make logs        # View logs
+# Backend
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install --index-url https://pypi.org/simple \
+  --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock
+ruff check app tests alembic scripts
+black --check app tests alembic scripts
+pytest
+
+# Frontend
+cd ../frontend
+npm ci
+npm run build
 ```
 
-### Access Points
-- **Frontend**: http://localhost:3000
-- **Backend API**: http://localhost:8000
-- **API Docs**: http://localhost:8000/docs
-- **Jaeger UI**: http://localhost:16686
+Integration tests require a migrated PostgreSQL database with pgvector. Set `DATABASE_URL` before running `pytest`. CI provisions this automatically.
 
-## Project Structure
+## Evaluation
 
-```
-qwen-rag-assistant/
-├── backend/
-│   ├── app/
-│   │   ├── api/routes/       # REST endpoints
-│   │   ├── core/             # Config, DB, security
-│   │   ├── models/           # SQLAlchemy ORM
-│   │   ├── schemas/          # Pydantic validation
-│   │   ├── services/         # Business logic
-│   │   │   ├── generation/   # RAG orchestration
-│   │   │   ├── guardrails/   # Safety checks
-│   │   │   ├── ingestion/    # Parsing, chunking, embedding
-│   │   │   ├── llm/          # Qwen provider
-│   │   │   ├── memory/       # Conversation history
-│   │   │   └── retrieval/    # Hybrid search
-│   │   ├── tasks/            # Celery workers
-│   │   └── evals/            # Evaluation framework
-│   ├── tests/
-│   └── Dockerfile
-├── frontend/
-│   ├── src/
-│   │   ├── app/              # Next.js routes
-│   │   ├── components/       # React components
-│   │   ├── hooks/            # Custom hooks
-│   │   └── services/         # API client
-│   └── Dockerfile
-├── docker-compose.yml
-└── Makefile
-```
-
-## Available Commands
+The built-in dataset contains **50 questions**: 45 answerable and 5 no-answer cases across eight synthetic corpus documents.
 
 ```bash
-make up              # Start dev environment
-make down            # Stop all services
-make migrate         # Run DB migrations
-make celery          # Start Celery worker
-make test            # Run tests
-make lint            # Run linters
-make eval            # Run evaluation suite
-make logs            # Follow all logs
+cd backend
+python -m scripts.benchmark_retrieval --weights 0,0.5,1 --output evals/latest.json
 ```
 
-## Evaluation Framework
+The benchmark makes no LLM calls. It reports Hit@k, Precision@k, MRR, abstention/false-evidence rates, and p50/p95 retrieval latency.
 
-The system includes a comprehensive evaluation pipeline:
+Methodology and current evidence: [Evaluation](docs/evaluation.md).
 
-```bash
-# Run evaluation against golden dataset
-python -m app.evals.runner
+## Documentation
 
-# Sample metrics output:
-{
-  "retrieval": {
-    "recall_at_5": 0.85,
-    "precision_at_5": 0.72,
-    "mrr": 0.78,
-    "ndcg": 0.81
-  },
-  "generation": {
-    "avg_relevance": 4.2,
-    "avg_groundedness": 4.5,
-    "avg_citation_accuracy": 4.3
-  }
-}
-```
+- [Quickstart](docs/quickstart.md)
+- [Architecture](docs/architecture.md)
+- [Architecture decisions](docs/adr/README.md)
+- [API guide](docs/api.md)
+- [Evaluation](docs/evaluation.md)
+- [Performance](docs/performance.md)
+- [Operations runbook](docs/runbook.md)
+- [Threat model](docs/threat-model.md)
+- [Delivery plan and sprint log](docs/delivery-plan.md)
 
-## Security Features
+## Known limitations
 
-- **JWT Authentication**: Secure user sessions
-- **Multi-tenancy**: Organization-level data isolation
-- **Guardrails**: Pre/post-LLM safety checks
-  - Prompt injection detection
-  - PII redaction
-  - Toxic content filtering
-- **Rate Limiting**: Per-user API throttling
-
-## Observability
-
-Every request is traced with:
-- Unique trace IDs
-- Latency breakdown (DB, retrieval, LLM)
-- Token usage tracking
-- Retrieval scores
-
-View traces in Jaeger at http://localhost:16686
-
-## API Examples
-
-### Upload Document
-
-```bash
-curl -X POST http://localhost:8000/api/documents \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -F "file=@document.pdf"
-```
-
-### Chat (Streaming)
-
-```bash
-curl -X POST http://localhost:8000/api/chat/stream \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"query": "How does hybrid search work?"}'
-```
-
-## Portfolio Highlights
-
-This project demonstrates:
-
-1. **Production Architecture**: DDD, async I/O, proper separation of concerns
-2. **Advanced RAG**: Hybrid search, query rewriting, citation parsing
-3. **Enterprise Ready**: Multi-tenancy, auth, guardrails, observability
-4. **Evaluation-Driven**: Golden datasets, IR metrics, LLM-as-judge
-5. **Modern Stack**: FastAPI, Next.js, PostgreSQL/pgvector, Celery
-
-## License
-
-MIT License - see LICENSE file for details.
-
-## Contributing
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
-"# RAG-main" 
-"# RAG-main" 
-"# RAG-main" 
-"# Nexus-OMS" 
+- Docker Compose has not been booted in the current validation environment.
+- The real BGE-M3 benchmark is blocked by the 2 GB validation host; no quality or latency numbers are claimed.
+- Integration tests use deterministic embeddings and a fake LLM at model boundaries; they validate plumbing, retrieval SQL, persistence, and policy—not model quality.
+- No OCR, table extraction, page-anchored citations, or citation-support verification.
+- No groundedness, answer-relevance, citation-precision, or hallucination evaluator.
+- Authorization is application-level, not PostgreSQL RLS.
+- No load test, orphan-file sweeper, or dead-letter queue.
+- Rate limiting is per IP; CORS must be configured for deployment.

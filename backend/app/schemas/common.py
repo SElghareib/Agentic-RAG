@@ -1,10 +1,10 @@
 """Common Pydantic schemas used across multiple endpoints"""
 
 from datetime import datetime
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class BaseSchema(BaseModel):
@@ -51,8 +51,19 @@ class HealthCheck(BaseModel):
 
 
 # Conversation schemas
+#
+# ORM models expose the JSONB "metadata" column as `meta` (the name `metadata` is
+# reserved by SQLAlchemy), so response schemas read `meta` from the ORM object but
+# still serialise the field as "metadata".
 class ConversationCreate(BaseModel):
     """Schema for creating a conversation"""
+
+    title: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+
+
+class ConversationUpdate(BaseModel):
+    """Schema for updating a conversation (request body)"""
 
     title: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
@@ -65,25 +76,35 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     citations: Optional[list] = None
-    metadata: Optional[Dict[str, Any]] = None
+    metadata: Optional[Dict[str, Any]] = Field(
+        default=None, validation_alias=AliasChoices("meta", "metadata")
+    )
     created_at: datetime
-    
+
     model_config = ConfigDict(from_attributes=True)
 
 
 class ConversationResponse(BaseModel):
-    """Schema for a conversation response"""
+    """Schema for a conversation response (no messages: relationships can't be
+    lazy-loaded from an async session, so they are only returned where loaded)"""
 
     id: UUID
-    title: str
+    title: Optional[str] = None
     user_id: UUID
     organization_id: UUID
-    metadata: Optional[Dict[str, Any]] = None
+    metadata: Optional[Dict[str, Any]] = Field(
+        default=None, validation_alias=AliasChoices("meta", "metadata")
+    )
     created_at: datetime
-    updated_at: datetime
-    messages: Optional[list[MessageResponse]] = None
-    
+    updated_at: Optional[datetime] = None
+
     model_config = ConfigDict(from_attributes=True)
+
+
+class ConversationDetailResponse(ConversationResponse):
+    """Conversation with its messages"""
+
+    messages: list[MessageResponse] = []
 
 
 class ConversationListResponse(BaseModel):

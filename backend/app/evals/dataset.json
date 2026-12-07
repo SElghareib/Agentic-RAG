@@ -1,20 +1,442 @@
 [
   {
-    "id": "q1",
-    "query": "What is hybrid search and how does it work?",
-    "expected_answer": "Hybrid search combines vector similarity search with keyword-based BM25 search using Reciprocal Rank Fusion (RRF) to balance semantic matching with exact term matching.",
-    "ground_truth_chunk_ids": []
+    "id": "q01",
+    "category": "product",
+    "query": "What problem does Agentic RAG solve?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "private document question-answering"
+    ]
   },
   {
-    "id": "q2",
-    "query": "What embedding model is used for document vectors?",
-    "expected_answer": "The system uses BGE-M3 (BAAI General Embedding) which supports dense retrieval, multi-lingual text, and long context up to 8192 tokens.",
-    "ground_truth_chunk_ids": []
+    "id": "q02",
+    "category": "product",
+    "query": "Who are the target users?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "professional-services firms"
+    ]
   },
   {
-    "id": "q3",
-    "query": "How does the system handle multi-turn conversations?",
-    "expected_answer": "The system uses query rewriting to convert follow-up questions into standalone queries by using conversation history and an LLM to resolve pronoun references.",
-    "ground_truth_chunk_ids": []
+    "id": "q03",
+    "category": "product",
+    "query": "What is the maximum upload size?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "50 mb"
+    ]
+  },
+  {
+    "id": "q04",
+    "category": "product",
+    "query": "Does the product support scanned PDFs?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "ocr, which is not implemented"
+    ]
+  },
+  {
+    "id": "q05",
+    "category": "product",
+    "query": "Has commercial validation been completed?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "commercial validation is pending"
+    ]
+  },
+  {
+    "id": "q06",
+    "category": "architecture",
+    "query": "Which frontend framework is used?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "next.js frontend"
+    ]
+  },
+  {
+    "id": "q07",
+    "category": "architecture",
+    "query": "How does the frontend communicate with the backend?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "rest and server-sent events"
+    ]
+  },
+  {
+    "id": "q08",
+    "category": "architecture",
+    "query": "What is the primary datastore?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "postgresql with pgvector"
+    ]
+  },
+  {
+    "id": "q09",
+    "category": "architecture",
+    "query": "What role does Redis play?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "celery broker and result backend"
+    ]
+  },
+  {
+    "id": "q10",
+    "category": "architecture",
+    "query": "Which service generates answers?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "qwen through dashscope"
+    ]
+  },
+  {
+    "id": "q11",
+    "category": "architecture",
+    "query": "Where are traces exported?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "opentelemetry exports traces to jaeger"
+    ]
+  },
+  {
+    "id": "q12",
+    "category": "ingestion",
+    "query": "How are duplicate documents detected?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "sha-256 hash"
+    ]
+  },
+  {
+    "id": "q13",
+    "category": "ingestion",
+    "query": "Which library parses PDFs?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "pypdf"
+    ]
+  },
+  {
+    "id": "q14",
+    "category": "ingestion",
+    "query": "Which library parses DOCX?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "python-docx"
+    ]
+  },
+  {
+    "id": "q15",
+    "category": "ingestion",
+    "query": "Is the markdown package used for parsing?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "markdown package is declared but not used"
+    ]
+  },
+  {
+    "id": "q16",
+    "category": "ingestion",
+    "query": "What are the default chunk settings?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "512 characters and 50 overlap"
+    ]
+  },
+  {
+    "id": "q17",
+    "category": "ingestion",
+    "query": "Which chunking strategies are attempted?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "markdown headers, then paragraphs, then fixed-size"
+    ]
+  },
+  {
+    "id": "q18",
+    "category": "ingestion",
+    "query": "Where does chunk overlap apply?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "only to the fixed-size fallback"
+    ]
+  },
+  {
+    "id": "q19",
+    "category": "retrieval",
+    "query": "Which embedding model is used?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "bge-m3"
+    ]
+  },
+  {
+    "id": "q20",
+    "category": "retrieval",
+    "query": "How many embedding dimensions are produced?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "1024-dimensional"
+    ]
+  },
+  {
+    "id": "q21",
+    "category": "retrieval",
+    "query": "What is the default embedding device?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "default device is cpu"
+    ]
+  },
+  {
+    "id": "q22",
+    "category": "retrieval",
+    "query": "Does keyword search use BM25?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "not bm25"
+    ]
+  },
+  {
+    "id": "q23",
+    "category": "retrieval",
+    "query": "What PostgreSQL function builds keyword queries?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "websearch_to_tsquery"
+    ]
+  },
+  {
+    "id": "q24",
+    "category": "retrieval",
+    "query": "What fusion algorithm is used?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "weighted reciprocal rank fusion"
+    ]
+  },
+  {
+    "id": "q25",
+    "category": "retrieval",
+    "query": "What is the RRF constant?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "constant of 60"
+    ]
+  },
+  {
+    "id": "q26",
+    "category": "retrieval",
+    "query": "What are the default hybrid weights?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "0.5 vector and 0.5 keyword"
+    ]
+  },
+  {
+    "id": "q27",
+    "category": "retrieval",
+    "query": "What is the default evidence threshold?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "cosine similarity of at least 0.30"
+    ]
+  },
+  {
+    "id": "q28",
+    "category": "retrieval",
+    "query": "Is the evidence threshold calibrated?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "threshold is uncalibrated"
+    ]
+  },
+  {
+    "id": "q29",
+    "category": "security",
+    "query": "Which authentication mechanism is used?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "jwt bearer authentication"
+    ]
+  },
+  {
+    "id": "q30",
+    "category": "security",
+    "query": "What are the document visibility modes?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "organization or private visibility"
+    ]
+  },
+  {
+    "id": "q31",
+    "category": "security",
+    "query": "Who can read a private document?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "only by their uploader"
+    ]
+  },
+  {
+    "id": "q32",
+    "category": "security",
+    "query": "Is authorization implemented with row-level security?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "not postgresql row-level security"
+    ]
+  },
+  {
+    "id": "q33",
+    "category": "citations",
+    "query": "How are context sources numbered?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "source 1, source 2"
+    ]
+  },
+  {
+    "id": "q34",
+    "category": "citations",
+    "query": "What happens to out-of-range citations?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "out-of-range markers are dropped"
+    ]
+  },
+  {
+    "id": "q35",
+    "category": "citations",
+    "query": "What identifier links a citation to a chunk?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "chunk_id"
+    ]
+  },
+  {
+    "id": "q36",
+    "category": "citations",
+    "query": "How much citation text is returned?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "500-character excerpt"
+    ]
+  },
+  {
+    "id": "q37",
+    "category": "citations",
+    "query": "Are citations verified for claim support?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "does not verify that a passage supports the claim"
+    ]
+  },
+  {
+    "id": "q38",
+    "category": "evaluation",
+    "query": "How many questions are in the golden dataset?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "50 labelled questions"
+    ]
+  },
+  {
+    "id": "q39",
+    "category": "evaluation",
+    "query": "How many questions test abstention?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "five questions have no answer"
+    ]
+  },
+  {
+    "id": "q40",
+    "category": "evaluation",
+    "query": "How is relevance determined?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "relevance is phrase-based"
+    ]
+  },
+  {
+    "id": "q41",
+    "category": "evaluation",
+    "query": "Which metrics are reported?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "hit rate at k"
+    ]
+  },
+  {
+    "id": "q42",
+    "category": "operations",
+    "query": "What command runs database migrations?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "alembic"
+    ]
+  },
+  {
+    "id": "q43",
+    "category": "operations",
+    "query": "Which synchronous driver does Alembic use?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "alembic uses psycopg2"
+    ]
+  },
+  {
+    "id": "q44",
+    "category": "operations",
+    "query": "What is the health endpoint?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "/health"
+    ]
+  },
+  {
+    "id": "q45",
+    "category": "operations",
+    "query": "What is the Celery hard time limit?",
+    "expected_answer": "Answerable from the cited corpus passage.",
+    "relevant_phrases": [
+      "15-minute hard time limit"
+    ]
+  },
+  {
+    "id": "q46",
+    "category": "no_answer",
+    "query": "What is the annual revenue of the company?",
+    "expected_answer": "The corpus does not contain enough information to answer.",
+    "relevant_phrases": []
+  },
+  {
+    "id": "q47",
+    "category": "no_answer",
+    "query": "Who won the 2030 World Cup?",
+    "expected_answer": "The corpus does not contain enough information to answer.",
+    "relevant_phrases": []
+  },
+  {
+    "id": "q48",
+    "category": "no_answer",
+    "query": "What is the employee vacation policy?",
+    "expected_answer": "The corpus does not contain enough information to answer.",
+    "relevant_phrases": []
+  },
+  {
+    "id": "q49",
+    "category": "no_answer",
+    "query": "How many customers use the product?",
+    "expected_answer": "The corpus does not contain enough information to answer.",
+    "relevant_phrases": []
+  },
+  {
+    "id": "q50",
+    "category": "no_answer",
+    "query": "What is the production database password?",
+    "expected_answer": "The corpus does not contain enough information to answer.",
+    "relevant_phrases": []
   }
 ]

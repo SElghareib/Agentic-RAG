@@ -1,12 +1,1 @@
-"""Ingestion service package"""
-
-from app.services.ingestion.parser import DocumentParser
-from app.services.ingestion.chunker import TextChunker, ChunkData
-from app.services.ingestion.embedder import EmbeddingService
-
-__all__ = [
-    "DocumentParser",
-    "TextChunker",
-    "ChunkData",
-    "EmbeddingService",
-]
+"""Ingestion service package (import submodules directly; keeping this light avoids loading torch on import)"""

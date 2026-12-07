@@ -1,23 +1,22 @@
 """Authentication routes for user registration, login, and organization management"""
 
 import logging
-from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_db_session, get_current_user
-from app.core.security import create_access_token, verify_password, get_password_hash
-from app.models.user import User, Organization, OrganizationMember
+from app.api.dependencies import get_current_user
+from app.core.database import get_db
+from app.core.security import create_access_token, get_password_hash, verify_password
+from app.models.user import Organization, OrganizationMember, User
 from app.schemas.auth import (
-    Token,
-    UserCreate,
-    UserLogin,
-    UserResponse,
     OrganizationCreate,
     OrganizationResponse,
+    Token,
+    UserCreate,
+    UserResponse,
 )
 
 logger = logging.getLogger(__name__)
@@ -30,26 +29,25 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     user_data: UserCreate,
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """Register a new user account
-    
+
     Creates a new user with the provided email and password.
     Email must be unique across the system.
     """
     # Check if user already exists
     from sqlalchemy import select
-    result = await db.execute(
-        select(User).where(User.email == user_data.email)
-    )
+
+    result = await db.execute(select(User).where(User.email == user_data.email))
     existing_user = result.scalar_one_or_none()
-    
+
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered",
         )
-    
+
     # Create new user
     new_user = User(
         email=user_data.email,
@@ -57,52 +55,50 @@ async def register(
         full_name=user_data.full_name,
         is_active=True,
     )
-    
+
     db.add(new_user)
     await db.commit()
     await db.refresh(new_user)
-    
+
     logger.info(f"New user registered: {new_user.email}")
-    
+
     return new_user
 
 
 @router.post("/login", response_model=Token)
 async def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """Login and receive JWT access token
-    
+
     Uses OAuth2 password flow. Username is the user's email.
     Returns access_token and token_type for use in Authorization header.
     """
     from sqlalchemy import select
-    
+
     # Find user by email
-    result = await db.execute(
-        select(User).where(User.email == form_data.username)
-    )
+    result = await db.execute(select(User).where(User.email == form_data.username))
     user = result.scalar_one_or_none()
-    
+
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is disabled",
         )
-    
+
     # Create access token
     access_token = create_access_token(data={"sub": str(user.id)})
-    
+
     logger.info(f"User logged in: {user.email}")
-    
+
     return {"access_token": access_token, "token_type": "bearer"}
 
 
@@ -114,38 +110,40 @@ async def get_current_user_info(
     return current_user
 
 
-@router.post("/organizations", response_model=OrganizationResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/organizations", response_model=OrganizationResponse, status_code=status.HTTP_201_CREATED
+)
 async def create_organization(
     org_data: OrganizationCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """Create a new organization
-    
+
     The creating user becomes the owner of the organization.
     """
     from sqlalchemy import select
-    
+
     # Check for duplicate organization name for this user
     result = await db.execute(
         select(Organization).where(
             Organization.name == org_data.name,
-            Organization.members.any(OrganizationMember.user_id == current_user.id)
+            Organization.members.any(OrganizationMember.user_id == current_user.id),
         )
     )
     existing = result.scalar_one_or_none()
-    
+
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You already belong to an organization with this name",
         )
-    
+
     # Create organization
     new_org = Organization(name=org_data.name)
     db.add(new_org)
     await db.flush()  # Get the ID
-    
+
     # Add creator as owner
     membership = OrganizationMember(
         organization_id=new_org.id,
@@ -155,20 +153,20 @@ async def create_organization(
     db.add(membership)
     await db.commit()
     await db.refresh(new_org)
-    
+
     logger.info(f"Organization created: {new_org.name} by user {current_user.email}")
-    
+
     return new_org
 
 
 @router.get("/organizations", response_model=list[OrganizationResponse])
 async def list_user_organizations(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """List all organizations the current user belongs to"""
     from sqlalchemy import select
-    
+
     result = await db.execute(
         select(Organization)
         .join(OrganizationMember)
@@ -176,7 +174,7 @@ async def list_user_organizations(
         .order_by(Organization.created_at)
     )
     organizations = result.scalars().all()
-    
+
     return organizations
 
 
@@ -184,25 +182,22 @@ async def list_user_organizations(
 async def get_organization(
     org_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db_session),
+    db: AsyncSession = Depends(get_db),
 ):
     """Get details of a specific organization"""
     from sqlalchemy import select
-    
+
     result = await db.execute(
         select(Organization)
         .join(OrganizationMember)
-        .where(
-            Organization.id == org_id,
-            OrganizationMember.user_id == current_user.id
-        )
+        .where(Organization.id == org_id, OrganizationMember.user_id == current_user.id)
     )
     organization = result.scalar_one_or_none()
-    
+
     if not organization:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Organization not found or access denied",
         )
-    
+
     return organization

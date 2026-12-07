@@ -1,19 +1,17 @@
 """Prompt templates for RAG generation with strict groundedness enforcement"""
 
-from typing import Optional
-
 
 class PromptTemplates:
     """
     System and user prompt templates for RAG.
-    
+
     Design principles:
     - Strict groundedness: Force LLM to only use provided context
     - Citation formatting: Clear [Source N] markers
     - Refusal behavior: Graceful decline for out-of-scope queries
     - Multi-turn awareness: Handle conversation history
     """
-    
+
     SYSTEM_PROMPT = """You are an intelligent assistant that answers questions based ONLY on the provided context documents.
 
 CRITICAL RULES:
@@ -75,7 +73,7 @@ Respond with ONLY "SAFE" or "UNSAFE" followed by a brief reason if unsafe."""
             context=context,
             question=question,
         )
-    
+
     @classmethod
     def build_rewrite_prompt(
         cls,
@@ -87,12 +85,12 @@ Respond with ONLY "SAFE" or "UNSAFE" followed by a brief reason if unsafe."""
             history=history,
             question=question,
         )
-    
+
     @classmethod
     def build_safety_prompt(cls, user_input: str) -> str:
         """Build safety check prompt"""
         return cls.SAFETY_CHECK_PROMPT.format(input=user_input)
-    
+
     @classmethod
     def format_context_chunks(
         cls,
@@ -101,35 +99,35 @@ Respond with ONLY "SAFE" or "UNSAFE" followed by a brief reason if unsafe."""
     ) -> str:
         """
         Format retrieved chunks into context string.
-        
+
         Args:
             chunks: List of chunk dicts with 'content' and metadata
             max_chars: Maximum total characters for context
-            
+
         Returns:
             Formatted context string with source markers
         """
         formatted_chunks = []
         total_chars = 0
-        
+
         for idx, chunk in enumerate(chunks, start=1):
             content = chunk.get("content", "")
             source_marker = f"[Source {idx}]"
-            
+
             # Truncate individual chunks if needed
             if len(content) > 1000:
                 content = content[:1000] + "... (truncated)"
-            
+
             chunk_text = f"{source_marker}:\n{content}\n"
-            
+
             if total_chars + len(chunk_text) <= max_chars:
                 formatted_chunks.append(chunk_text)
                 total_chars += len(chunk_text)
             else:
                 break
-        
+
         return "\n".join(formatted_chunks)
-    
+
     @classmethod
     def format_conversation_history(
         cls,
@@ -138,10 +136,10 @@ Respond with ONLY "SAFE" or "UNSAFE" followed by a brief reason if unsafe."""
     ) -> str:
         """Format conversation history for query rewriting"""
         recent = messages[-max_messages:] if len(messages) > max_messages else messages
-        
+
         formatted = []
         for msg in recent:
             role = "User" if msg["role"] == "user" else "Assistant"
             formatted.append(f"{role}: {msg['content']}")
-        
+
         return "\n".join(formatted)

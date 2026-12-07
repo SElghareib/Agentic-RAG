@@ -4,13 +4,14 @@ import uuid
 from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import BigInteger, ForeignKey, Index, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
 
 if TYPE_CHECKING:
     from app.models.chunk import Chunk
-    from app.models.user import User, Organization
+    from app.models.user import Organization, User
 
 
 class DocumentStatus:
@@ -19,6 +20,15 @@ class DocumentStatus:
     PROCESSING = "processing"
     READY = "ready"
     FAILED = "failed"
+
+
+class DocumentVisibility:
+    """Who in the organization can see a document and search its chunks"""
+
+    ORGANIZATION = "organization"  # every member of the organization
+    PRIVATE = "private"  # only the user who uploaded it
+
+    ALL = (ORGANIZATION, PRIVATE)
 
 
 class Document(Base):
@@ -35,9 +45,10 @@ class Document(Base):
         nullable=False,
         index=True,
     )
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(
+    # Nullable so ondelete="SET NULL" can actually apply when a user is deleted
+    uploaded_by: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
-        nullable=False,
+        nullable=True,
     )
     filename: Mapped[str] = mapped_column(String, nullable=False)
     file_hash: Mapped[str] = mapped_column(String, nullable=False, index=True)  # SHA256
@@ -49,25 +60,38 @@ class Document(Base):
         default=DocumentStatus.PROCESSING,
         index=True,
     )
+    visibility: Mapped[str] = mapped_column(
+        String,
+        default=DocumentVisibility.ORGANIZATION,
+        server_default=DocumentVisibility.ORGANIZATION,
+        nullable=False,
+    )
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    metadata: Mapped[Optional[dict]] = mapped_column(comment="Additional document metadata")
+    # "metadata" is reserved on declarative classes; see Chunk.meta.
+    meta: Mapped[Optional[dict]] = mapped_column(
+        "metadata",
+        JSONB,
+        nullable=True,
+        comment="Additional document metadata",
+    )
 
     # Relationships
+    # passive_deletes: let Postgres' ON DELETE CASCADE remove chunks; an async
+    # session can't lazy-load the collection to cascade in Python.
     chunks: Mapped[list["Chunk"]] = relationship(
         back_populates="document",
         cascade="all, delete-orphan",
+        passive_deletes=True,
     )
     organization: Mapped["Organization"] = relationship(
         back_populates="documents",
     )
-    uploaded_by_user: Mapped["User"] = relationship(
+    uploaded_by_user: Mapped[Optional["User"]] = relationship(
         back_populates="documents",
         foreign_keys=[uploaded_by],
     )
 
-    __table_args__ = (
-        Index("ix_documents_org_status", "organization_id", "status"),
-    )
+    __table_args__ = (Index("ix_documents_org_status", "organization_id", "status"),)
 
     def __repr__(self) -> str:
         return f"<Document {self.filename} ({self.status})>"

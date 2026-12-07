@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 from app.schemas.common import BaseSchema
 from app.schemas.retrieval import Citation
@@ -24,8 +24,10 @@ class MessageResponse(BaseSchema):
     conversation_id: UUID
     role: str
     content: str
-    citations: Optional[list[Citation]] = None
-    metadata: Optional[dict[str, Any]] = None
+    citations: Optional[list[dict[str, Any]]] = None
+    metadata: Optional[dict[str, Any]] = Field(
+        default=None, validation_alias=AliasChoices("meta", "metadata")
+    )
     created_at: datetime
 
 
@@ -50,6 +52,8 @@ class ChatResponse(BaseModel):
     model: str
     token_usage: dict[str, int]
     latency_ms: float
+    # True when retrieval found nothing relevant and the LLM was not called
+    insufficient_evidence: bool = False
 
 
 class StreamChunk(BaseModel):

@@ -1,253 +1,271 @@
-"""RAG Service orchestrating retrieval, generation, and citation parsing"""
+"""RAG service orchestrating retrieval, generation, and citation extraction"""
 
-import asyncio
 import logging
 import re
+from dataclasses import dataclass, field
 from typing import AsyncGenerator, Optional
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.services.ingestion.embedder import EmbeddingService
-from app.services.retrieval.hybrid_search import HybridSearchService
-from app.services.llm.provider import QwenProvider, LLMResponse
-from app.services.llm.prompts import PromptTemplates
+from app.core.tracing import phase
+from app.schemas.retrieval import Citation
 from app.services.guardrails.safety import GuardrailService
-from app.services.memory.history import ConversationHistoryService
-from app.services.memory.query_rewriter import QueryRewriterService
+from app.services.ingestion.embedder import EmbeddingService
+from app.services.llm.prompts import PromptTemplates
+from app.services.llm.provider import QwenProvider
+from app.services.retrieval.hybrid_search import HybridSearchService
+from app.services.retrieval.reranker import Reranker
 
 logger = logging.getLogger(__name__)
+
+INSUFFICIENT_EVIDENCE_ANSWER = (
+    "I don't have enough information in the provided documents to answer this question."
+)
+
+_SOURCE_RE = re.compile(r"\[Source (\d+)\]")
+
+
+class UnsafeInputError(ValueError):
+    """The guardrails rejected the user's input"""
+
+
+@dataclass
+class RAGResult:
+    """Outcome of one RAG call"""
+
+    answer: str
+    citations: list[Citation] = field(default_factory=list)
+    token_usage: dict = field(default_factory=dict)
+    model: str = ""
+    # True when retrieval found nothing relevant and the LLM was not called
+    insufficient_evidence: bool = False
 
 
 class RAGService:
     """
-    Orchestrates the complete RAG pipeline:
-    1. Embed query
-    2. Retrieve relevant chunks (hybrid search)
-    3. Build prompt with context
-    4. Call LLM for generation
-    5. Parse citations from response
-    6. Format final output with source references
+    Pipeline: guardrails -> embed query -> hybrid retrieval -> relevance filter ->
+    prompt -> LLM -> citation extraction.
+
+    Query rewriting for follow-ups is done by the caller (see the chat routes),
+    which already holds the conversation history.
     """
-    
+
     def __init__(self, session: AsyncSession):
         self.session = session
         self.embedder = EmbeddingService()
         self.hybrid_search = HybridSearchService(session)
+        self.reranker = Reranker()
         self.llm_provider = QwenProvider()
         self.guardrails = GuardrailService()
-        self.history_service = ConversationHistoryService(session)
-        self.query_rewriter = QueryRewriterService()
-    
+
+    # ------------------------------------------------------------------ retrieval
+
+    async def retrieve(
+        self,
+        query: str,
+        organization_id: UUID,
+        document_ids: Optional[list[UUID]] = None,
+        top_k: int = 5,
+        user_id: Optional[UUID] = None,
+        vector_weight: Optional[float] = None,
+    ) -> list[dict]:
+        """
+        Hybrid retrieval followed by a relevance filter.
+
+        A result is kept if it has a keyword match (websearch_to_tsquery requires
+        the query's terms to appear) or its cosine similarity is at least
+        RETRIEVAL_MIN_SIMILARITY. An empty list means "insufficient evidence".
+        """
+        with phase("rag.query_embedding"):
+            query_embedding = await self.embedder.embed_query(query)
+        with phase("rag.hybrid_search", top_k=top_k, vector_weight=vector_weight):
+            results = await self.hybrid_search.search(
+                query=query,
+                query_embedding=query_embedding,
+                organization_id=organization_id,
+                top_k=max(top_k, settings.RERANK_CANDIDATES) if settings.RERANK_ENABLED else top_k,
+                document_ids=document_ids,
+                user_id=user_id,
+                vector_weight=vector_weight,
+            )
+
+        kept = [
+            r
+            for r in results
+            if r["keyword_score"] is not None
+            or (
+                r["vector_score"] is not None
+                and r["vector_score"] >= settings.RETRIEVAL_MIN_SIMILARITY
+            )
+        ]
+        if len(kept) < len(results):
+            logger.info(
+                f"Relevance filter dropped {len(results) - len(kept)} of {len(results)} results"
+            )
+
+        if settings.RERANK_ENABLED:
+            return await self.reranker.rerank(query, kept, top_k)
+        return kept[:top_k]
+
+    # ------------------------------------------------------------------ prompting
+
+    def _build_messages(
+        self,
+        query: str,
+        retrieved: list[dict],
+        conversation_history: Optional[list] = None,
+    ) -> list[dict]:
+        context = PromptTemplates.format_context_chunks(
+            chunks=retrieved,
+            max_chars=settings.RAG_MAX_CONTEXT_CHARS,
+        )
+        messages = [{"role": "system", "content": PromptTemplates.SYSTEM_PROMPT}]
+        for msg in conversation_history or []:
+            if msg.role in ("user", "assistant"):
+                messages.append({"role": msg.role, "content": msg.content})
+        messages.append(
+            {
+                "role": "user",
+                "content": PromptTemplates.build_user_prompt(context=context, question=query),
+            }
+        )
+        return messages
+
+    # ------------------------------------------------------------------ citations
+
+    def extract_citations(self, answer: str, retrieved: list[dict]) -> list[Citation]:
+        """
+        Turn "[Source N]" markers in the answer into structured citations.
+
+        N is the 1-based position in the retrieved list. Markers outside that
+        range (the model invented a source) are ignored; duplicates collapse.
+        """
+        citations: list[Citation] = []
+        seen: set[int] = set()
+        for match in _SOURCE_RE.finditer(answer):
+            n = int(match.group(1))
+            if n in seen:
+                continue
+            seen.add(n)
+            if not 1 <= n <= len(retrieved):
+                logger.warning(
+                    f"Answer cites [Source {n}] but only {len(retrieved)} chunks were retrieved"
+                )
+                continue
+            item = retrieved[n - 1]
+            chunk = item["chunk"]
+            meta = chunk.meta or {}
+            citations.append(
+                Citation(
+                    chunk_id=chunk.id,
+                    document_id=chunk.document_id,
+                    text=chunk.content[:500],
+                    score=item["hybrid_score"],
+                    rank=n,
+                    filename=meta.get("filename"),
+                    chunk_index=chunk.chunk_index,
+                )
+            )
+        return citations
+
+    # ------------------------------------------------------------------ generation
+
+    async def _check_input(self, query: str) -> None:
+        """Run input guardrails on the text the user actually typed"""
+        safety = await self.guardrails.check_input(query)
+        if not safety.is_safe:
+            logger.warning(f"Unsafe input rejected: {safety.reason}")
+            raise UnsafeInputError(safety.reason or "Input failed safety check")
+
     async def generate_response(
         self,
         query: str,
         organization_id: UUID,
-        conversation_id: Optional[UUID] = None,
         document_ids: Optional[list[UUID]] = None,
         top_k: int = 5,
-        stream: bool = False,
-    ) -> LLMResponse | AsyncGenerator[str, None]:
-        """
-        Generate RAG-based response to user query.
-        
-        Args:
-            query: User's question
-            organization_id: Organization for filtering documents
-            conversation_id: Optional conversation ID for multi-turn
-            document_ids: Optional specific documents to search
-            top_k: Number of chunks to retrieve
-            stream: Whether to stream response
-            
-        Returns:
-            LLMResponse or async generator of tokens
-        """
-        # Step 0: Safety check on input
-        safety_result = await self.guardrails.check_input(query)
-        if not safety_result.is_safe:
-            logger.warning(f"Unsafe input detected: {safety_result.reason}")
-            raise ValueError(f"Input failed safety check: {safety_result.reason}")
-        
-        # Step 1: Handle multi-turn conversation (query rewriting)
-        if conversation_id:
-            history = await self.history_service.get_messages(
-                conversation_id=conversation_id,
-                limit=settings.CONVERSATION_HISTORY_LENGTH,
-            )
-            
-            if history and len(history) > 1:
-                # Rewrite follow-up question to be standalone
-                rewritten_query = await self.query_rewriter.rewrite(
-                    query=query,
-                    conversation_history=history,
-                )
-                logger.info(f"Rewrote query: '{query}' -> '{rewritten_query}'")
-                query = rewritten_query
-        
-        # Step 2: Embed the query
-        query_embedding = await self.embedder.embed_query(query)
-        
-        # Step 3: Retrieve relevant chunks via hybrid search
-        retrieval_results = await self.hybrid_search.search(
-            query=query,
-            query_embedding=query_embedding,
-            organization_id=organization_id,
-            top_k=top_k,
-            document_ids=document_ids,
-        )
-        
-        if not retrieval_results:
-            logger.warning("No relevant chunks found")
-            # Return a graceful response when no context is found
-            return LLMResponse(
-                content="I don't have enough information in the provided documents to answer this question.",
-                token_usage={"prompt_tokens": 0, "completion_tokens": 18, "total_tokens": 18},
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        conversation_history: Optional[list] = None,
+        user_id: Optional[UUID] = None,
+        original_query: Optional[str] = None,
+    ) -> RAGResult:
+        """Non-streaming RAG answer with structured citations"""
+        # Guard what the user typed, not the LLM-rewritten search query
+        await self._check_input(original_query or query)
+
+        retrieved = await self.retrieve(query, organization_id, document_ids, top_k, user_id)
+        if not retrieved:
+            logger.info("No sufficiently relevant chunks; skipping the LLM call")
+            return RAGResult(
+                answer=INSUFFICIENT_EVIDENCE_ANSWER,
                 model=settings.QWEN_MODEL,
-                finish_reason="stop",
+                insufficient_evidence=True,
             )
-        
-        # Step 4: Build context from retrieved chunks
-        context_str = PromptTemplates.format_context_chunks(
-            chunks=retrieval_results,
-            max_chars=settings.RAG_MAX_CONTEXT_CHARS,
+
+        messages = self._build_messages(query, retrieved, conversation_history)
+        logger.info(f"Sending {len(messages)} messages to LLM with {len(retrieved)} context chunks")
+        with phase("rag.generation", model=settings.QWEN_MODEL):
+            response = await self.llm_provider.generate_with_retry(
+                messages, temperature=temperature, max_tokens=max_tokens
+            )
+
+        answer = response.content
+        if settings.GUARDRAILS_REDACT_OUTPUT_PII:
+            answer = self.guardrails.redact_pii(answer)
+
+        return RAGResult(
+            answer=answer,
+            citations=self.extract_citations(answer, retrieved),
+            token_usage=response.token_usage,
+            model=response.model,
         )
-        
-        # Step 5: Build prompt messages
-        system_message = {
-            "role": "system",
-            "content": PromptTemplates.SYSTEM_PROMPT,
-        }
-        
-        user_message = {
-            "role": "user",
-            "content": PromptTemplates.build_user_prompt(
-                context=context_str,
-                question=query,
-            ),
-        }
-        
-        # Add conversation history if available
-        messages = [system_message]
-        if conversation_id and history:
-            # Add previous messages (excluding system)
-            for msg in history:
-                messages.append({
-                    "role": msg.role,
-                    "content": msg.content,
-                })
-        
-        messages.append(user_message)
-        
-        logger.info(f"Sending {len(messages)} messages to LLM with {len(retrieval_results)} context chunks")
-        
-        # Step 6: Generate response
-        if stream:
-            return self._stream_with_citations(messages, retrieval_results)
-        else:
-            response = await self.llm_provider.generate_with_retry(messages)
-            # Parse and enhance with citation metadata
-            return self._parse_citations(response, retrieval_results)
-    
-    async def _stream_with_citations(
-        self,
-        messages: list[dict],
-        retrieval_results: list[dict],
-    ) -> AsyncGenerator[str, None]:
-        """Stream LLM response token by token"""
-        full_response = ""
-        
-        async for token in self.llm_provider.stream_with_retry(messages):
-            full_response += token
-            yield token
-        
-        # Log completion with token usage estimation
-        logger.info(f"Streaming completed, total chars: {len(full_response)}")
-    
-    def _parse_citations(
-        self,
-        response: LLMResponse,
-        retrieval_results: list[dict],
-    ) -> LLMResponse:
-        """
-        Parse citations from response and validate against retrieved chunks.
-        
-        This method can be extended to:
-        - Verify that cited sources actually support the claims
-        - Extract structured citation metadata
-        - Flag potential hallucinations
-        """
-        # Extract all [Source N] patterns
-        citation_pattern = r"\[Source (\d+)\]"
-        citations = re.findall(citation_pattern, response.content)
-        
-        # Validate citations are within range
-        valid_citations = []
-        for cite_num in citations:
-            idx = int(cite_num) - 1  # Convert to 0-indexed
-            if 0 <= idx < len(retrieval_results):
-                valid_citations.append(idx + 1)  # Back to 1-indexed
-        
-        if len(valid_citations) != len(citations):
-            logger.warning("Some citations in response don't match retrieved chunks")
-        
-        # Could add citation metadata to response here
-        logger.info(f"Response contains {len(valid_citations)} valid citations")
-        
-        return response
-    
-    async def generate_answer_with_sources(
+
+    async def stream_response(
         self,
         query: str,
         organization_id: UUID,
-        **kwargs
-    ) -> dict:
+        document_ids: Optional[list[UUID]] = None,
+        top_k: int = 5,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        conversation_history: Optional[list] = None,
+        user_id: Optional[UUID] = None,
+        original_query: Optional[str] = None,
+    ) -> AsyncGenerator[dict, None]:
         """
-        Convenience method returning structured response with sources.
-        
-        Returns dict with:
-        - answer: Generated text
-        - sources: List of source chunks with scores
-        - citations: Mapped citations to chunks
-        - metadata: Token usage, latency, etc.
+        Streaming RAG answer. Yields dicts:
+          {"type": "token", "data": str}        for each piece of text
+          {"type": "citation", "data": dict}    once per citation, after the text
+          {"type": "done", "data": dict}        last: insufficient_evidence, model
+        Errors are raised, not yielded; the caller turns them into SSE events.
         """
-        import time
-        start_time = time.time()
-        
-        response = await self.generate_response(
-            query=query,
-            organization_id=organization_id,
-            stream=False,
-            **kwargs
-        )
-        
-        # Perform retrieval again to get sources (could be optimized)
-        query_embedding = await self.embedder.embed_query(query)
-        retrieval_results = await self.hybrid_search.search(
-            query=query,
-            query_embedding=query_embedding,
-            organization_id=organization_id,
-            top_k=kwargs.get("top_k", 5),
-        )
-        
-        # Parse citations
-        citation_pattern = r"\[Source (\d+)\]"
-        cited_indices = set(int(m) - 1 for m in re.findall(citation_pattern, response.content))
-        
-        cited_sources = []
-        for idx in cited_indices:
-            if 0 <= idx < len(retrieval_results):
-                cited_sources.append(retrieval_results[idx])
-        
-        latency_ms = (time.time() - start_time) * 1000
-        
-        return {
-            "answer": response.content,
-            "sources": retrieval_results,
-            "cited_sources": cited_sources,
-            "metadata": {
-                "token_usage": response.token_usage,
-                "latency_ms": latency_ms,
-                "model": response.model,
+        # Guard what the user typed, not the LLM-rewritten search query
+        await self._check_input(original_query or query)
+
+        retrieved = await self.retrieve(query, organization_id, document_ids, top_k, user_id)
+        if not retrieved:
+            yield {"type": "token", "data": INSUFFICIENT_EVIDENCE_ANSWER}
+            yield {
+                "type": "done",
+                "data": {"insufficient_evidence": True, "model": settings.QWEN_MODEL},
             }
+            return
+
+        messages = self._build_messages(query, retrieved, conversation_history)
+
+        full = ""
+        async for token in self.llm_provider.stream_with_retry(
+            messages, temperature=temperature, max_tokens=max_tokens
+        ):
+            full += token
+            yield {"type": "token", "data": token}
+
+        for citation in self.extract_citations(full, retrieved):
+            yield {"type": "citation", "data": citation.model_dump(mode="json")}
+
+        yield {
+            "type": "done",
+            "data": {"insufficient_evidence": False, "model": settings.QWEN_MODEL},
         }

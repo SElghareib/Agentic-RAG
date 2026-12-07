@@ -32,13 +32,14 @@ class DocumentResponse(BaseSchema):
 
     id: UUID
     organization_id: UUID
-    uploaded_by: UUID
+    uploaded_by: Optional[UUID] = None
     filename: str
     file_hash: str
     mime_type: str
     file_size_bytes: int
     chunk_count: int
     status: str
+    visibility: str = "organization"
     error_message: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None

@@ -1,21 +1,21 @@
+# Import your models' Base
+import sys
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 
-# Import your models' Base
-import sys
 sys.path.append("..")
-from app.models.base import Base
 from app.core.config import settings
+from app.models.base import Base
 
 # this is the Alembic Config object
 config = context.config
 
 # Override sqlalchemy.url with environment variable
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("+asyncpg", ""))
+# Alembic uses a synchronous driver; the application uses asyncpg.
+config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("+asyncpg", "+psycopg2"))
 
 # Interpret the config file for Python style logging
 if config.config_file_name is not None:
