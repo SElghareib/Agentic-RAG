@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
-
 :root {
   color-scheme: dark;
   --rag-bg: #090f13;
@@ -16,9 +14,9 @@
   --rag-blue: #8dc5ef;
   --rag-amber: #f0c47d;
   --rag-red: #f39d9d;
-  --rag-mono: 'DM Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
-  --rag-display: 'Space Grotesk', 'DM Sans', system-ui, sans-serif;
-  --rag-body: 'DM Sans', system-ui, sans-serif;
+  --rag-mono: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
+  --rag-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --rag-body: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html { min-height: 100%; background: var(--rag-bg); }
