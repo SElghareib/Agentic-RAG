@@ -19,17 +19,16 @@ const suggestions = [
 ];
 
 function CitationCard({ citation }: { citation: Citation }) {
-  const percentage = Math.max(0, Math.min(100, Math.round(citation.score * 100)));
+  const score = Number.isFinite(citation.score) ? citation.score.toFixed(4) : "n/a";
   return (
     <article className="rag-citation-card">
       <div className="rag-citation-top">
         <span className="rag-citation-rank">SOURCE {String(citation.rank).padStart(2, "0")}</span>
-        <span className="rag-citation-match">{percentage}% MATCH</span>
+        <span className="rag-citation-match">SCORE {score}</span>
       </div>
       <strong>{citation.filename ?? `Document ${citation.document_id}`}</strong>
       {citation.chunk_index != null && <span className="rag-citation-chunk">CHUNK {citation.chunk_index + 1}</span>}
       <p>{citation.text}</p>
-      <div className="rag-match-track"><i style={{ width: `${percentage}%` }} /></div>
     </article>
   );
 }
