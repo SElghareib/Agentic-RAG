@@ -1,88 +1,144 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteDocument, listDocuments, uploadDocument, type Doc, type Session } from "@/lib/api";
+
+function FileGlyph() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.75h6.5L19 9.2v10.05A1.75 1.75 0 0 1 17.25 21h-10.5A1.75 1.75 0 0 1 5 19.25V5.5A1.75 1.75 0 0 1 6.75 3.75Z" /><path d="M13 4v5.5h5.5M8.5 13h7M8.5 16.5h7" /></svg>;
+}
+
+function statusLabel(status: Doc["status"]) {
+  if (status === "ready") return "Indexed";
+  if (status === "processing") return "Processing";
+  return "Needs attention";
+}
 
 export function Documents({ session, onUnauthorized }: { session: Session; onUnauthorized: () => void }) {
   const [docs, setDocs] = useState<Doc[]>([]);
-  const [visibility, setVisibility] = useState("organization");
+  const [visibility, setVisibility] = useState<"organization" | "private">("organization");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleError = useCallback((cause: unknown, fallback: string) => {
+    const message = cause instanceof Error ? cause.message : fallback;
+    if (message.startsWith("401")) onUnauthorized();
+    else setError(message);
+  }, [onUnauthorized]);
 
   const refresh = useCallback(async () => {
     try {
       setDocs(await listDocuments(session));
       setError("");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to load documents";
-      if (msg.startsWith("401")) onUnauthorized();
-      else setError(msg);
+    } catch (cause) {
+      handleError(cause, "Could not load documents.");
+    } finally {
+      setLoading(false);
     }
-  }, [session, onUnauthorized]);
+  }, [session, handleError]);
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  useEffect(() => { void refresh(); }, [refresh]);
 
-  // Poll while anything is still being ingested
-  const pending = docs.some((d) => d.status === "processing");
+  const pending = docs.some((document) => document.status === "processing");
   useEffect(() => {
     if (!pending) return;
-    const t = setInterval(refresh, 3000);
-    return () => clearInterval(t);
+    const timer = window.setInterval(() => { void refresh(); }, 3000);
+    return () => window.clearInterval(timer);
   }, [pending, refresh]);
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+  async function onFile(file?: File) {
+    if (!file || uploading) return;
+    setError("");
+    setSuccess("");
     setUploading(true);
     try {
-      await uploadDocument(session, file, visibility);
+      const result = await uploadDocument(session, file, visibility);
+      setSuccess(result.message || `${file.name} added to the ingestion queue.`);
       await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
+    } catch (cause) {
+      handleError(cause, "Upload failed. Please try again.");
     } finally {
       setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
     }
   }
 
-  async function remove(id: string) {
+  async function remove(document: Doc) {
+    if (!window.confirm(`Delete “${document.filename}” and its indexed content?`)) return;
+    setError("");
+    setSuccess("");
     try {
-      await deleteDocument(session, id);
+      await deleteDocument(session, document.id);
+      setSuccess(`${document.filename} was deleted.`);
       await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Delete failed");
+    } catch (cause) {
+      handleError(cause, "Could not delete this document.");
     }
   }
 
   return (
-    <section>
-      <h2 style={{ fontSize: 16 }}>Documents</h2>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <select value={visibility} onChange={(e) => setVisibility(e.target.value)}>
-          <option value="organization">Visible to my organization</option>
-          <option value="private">Private (only me)</option>
-        </select>
-        <input type="file" accept=".pdf,.md,.txt,.docx" onChange={onFile} disabled={uploading} />
+    <section className="rag-panel rag-documents-panel">
+      <div className="rag-panel-heading">
+        <div><span className="rag-kicker">KNOWLEDGE LIBRARY</span><h2>Source documents</h2><p>Manage the material available to your retrieval workspace.</p></div>
+        <span className="rag-count-badge">{docs.length.toString().padStart(2, "0")} <small>FILES</small></span>
       </div>
-      {error && <p style={{ color: "#b00020" }}>{error}</p>}
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {docs.map((d) => (
-          <li key={d.id} style={{ padding: "8px 0", borderBottom: "1px solid #ddd" }}>
-            <strong>{d.filename}</strong>{" "}
-            <small>
-              {d.status}
-              {d.status === "ready" && ` · ${d.chunk_count} chunks`} · {d.visibility}
-            </small>
-            {d.error_message && <div style={{ color: "#b00020", fontSize: 12 }}>{d.error_message}</div>}
-            <button onClick={() => remove(d.id)} style={{ marginLeft: 8 }}>
-              Delete
-            </button>
-          </li>
+
+      <div className="rag-upload-settings">
+        <label htmlFor="rag-visibility">ACCESS SCOPE</label>
+        <select id="rag-visibility" value={visibility} onChange={(event) => setVisibility(event.target.value as "organization" | "private")}>
+          <option value="organization">Organization shared</option>
+          <option value="private">Private to me</option>
+        </select>
+      </div>
+
+      <div
+        className={`rag-dropzone ${dragging ? "dragging" : ""} ${uploading ? "uploading" : ""}`}
+        onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+        onDrop={(event) => { event.preventDefault(); setDragging(false); void onFile(event.dataTransfer.files?.[0]); }}
+      >
+        <input
+          ref={inputRef}
+          id="rag-file-input"
+          type="file"
+          accept=".pdf,.md,.txt,.docx,application/pdf,text/markdown,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          onChange={(event) => void onFile(event.target.files?.[0])}
+          disabled={uploading}
+          className="rag-visually-hidden"
+        />
+        <div className="rag-upload-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 15.5v3A2 2 0 0 0 6.5 20.5h11a2 2 0 0 0 2-2v-3" /></svg></div>
+        <strong>{uploading ? "Adding your document…" : "Drop a document here"}</strong>
+        <span>PDF · DOCX · Markdown · TXT</span>
+        <label className="rag-button secondary" htmlFor="rag-file-input">{uploading ? <span className="rag-spinner" /> : "Choose file"}</label>
+        <small>Files are processed asynchronously. You can keep working.</small>
+      </div>
+
+      {error && <div className="rag-alert error" role="alert">{error}</div>}
+      {success && <div className="rag-alert success" role="status">{success}</div>}
+
+      <div className="rag-document-list-heading"><span>YOUR SOURCES</span><span>{docs.length} TOTAL</span></div>
+      <div className="rag-document-list" aria-live="polite">
+        {loading ? (
+          <div className="rag-document-skeletons">{[1, 2, 3].map((item) => <div key={item} className="rag-document-skeleton" />)}</div>
+        ) : docs.length === 0 ? (
+          <div className="rag-empty-documents"><FileGlyph /><strong>No sources yet</strong><p>Add a guide, policy, or handbook to start asking evidence-based questions.</p></div>
+        ) : docs.map((document) => (
+          <article className="rag-document-row" key={document.id}>
+            <div className="rag-file-icon"><FileGlyph /></div>
+            <div className="rag-document-meta">
+              <strong title={document.filename}>{document.filename}</strong>
+              <span>{document.chunk_count} chunks <i /> {document.visibility === "private" ? "Private" : "Organization"}</span>
+              {document.error_message && <small className="rag-document-error">{document.error_message}</small>}
+            </div>
+            <div className={`rag-doc-status ${document.status}`}><i />{statusLabel(document.status)}</div>
+            <button className="rag-delete-button" onClick={() => void remove(document)} aria-label={`Delete ${document.filename}`} title="Delete document">×</button>
+          </article>
         ))}
-        {docs.length === 0 && <li>No documents yet.</li>}
-      </ul>
+      </div>
+      <div className="rag-documents-foot"><span><span className="secure-dot" /> ACCESS CONTROLLED</span><span>Scope checked on every request</span></div>
     </section>
   );
 }
