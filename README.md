@@ -53,9 +53,9 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- UI: http://localhost:3000
-- API docs: http://localhost:8000/docs
-- Jaeger: http://localhost:16686
+- UI: http://localhost:3002
+- API docs: http://localhost:8003/docs
+- Jaeger: http://localhost:16687
 
 The first ingestion downloads BGE-M3 (~2.2 GB). Allow at least 4 GB RAM.
 
