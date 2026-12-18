@@ -41,8 +41,6 @@ jobs:
           pip install --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock
       - name: Lint
         run: ruff check app tests alembic scripts
-      - name: Show formatter diff for integration files
-        run: black --diff app/api/service_auth.py tests/test_access.py tests/test_service_auth.py
       - name: Format check
         run: black --check app tests alembic scripts
       - name: Migrate test database
