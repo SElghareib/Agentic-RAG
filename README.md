@@ -100,6 +100,7 @@ Methodology and current evidence: [Evaluation](docs/evaluation.md).
 - [Architecture](docs/architecture.md)
 - [Architecture decisions](docs/adr/README.md)
 - [API guide](docs/api.md)
+- [Service integrations](docs/integrations.md)
 - [Evaluation](docs/evaluation.md)
 - [Performance](docs/performance.md)
 - [Operations runbook](docs/runbook.md)
