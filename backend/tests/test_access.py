@@ -27,7 +27,9 @@ def test_clause_limits_to_org_wide_or_own_documents():
 
 
 def test_service_clause_only_includes_organization_visible_documents():
-    stmt = select(Chunk.id).where(organization_documents_clause(Chunk.document_id))
+    stmt = select(Chunk.id).where(
+        organization_documents_clause(Chunk.document_id, uuid.uuid4())
+    )
     sql = str(stmt.compile(dialect=postgresql.dialect()))
 
     assert "documents.visibility" in sql
