@@ -11,7 +11,7 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
-from app.api.routes import auth, chat, conversations, documents, evals, retrieval
+from app.api.routes import auth, chat, conversations, documents, evals, integrations, retrieval
 from app.core.config import settings
 from app.core.database import close_db, init_db
 from app.core.observability import init_observability, shutdown_observability
@@ -123,6 +123,7 @@ def create_app() -> FastAPI:
         conversations.router, prefix=f"{settings.API_PREFIX}/conversations", tags=["Conversations"]
     )
     app.include_router(evals.router, prefix=f"{settings.API_PREFIX}/evals", tags=["Evaluation"])
+    app.include_router(integrations.router, prefix=f"{settings.API_PREFIX}/integrations", tags=["Integrations"])
 
     # Health check endpoint
     @app.get("/health", tags=["Health"])
