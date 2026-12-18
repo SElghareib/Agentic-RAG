@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import Depends, Form, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBasic, HTTPBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBasic, HTTPBasicCredentials, HTTPBearer
 from jose import JWTError, jwt
 
 from app.core.config import settings
@@ -44,7 +44,7 @@ def _load_service_clients() -> dict[str, dict[str, Any]]:
 
 
 def issue_service_token(
-    credentials=None,
+    credentials: HTTPBasicCredentials | None = Depends(basic_auth),
     grant_type: str = Form(...),
     scope: str = Form(default=""),
 ):
