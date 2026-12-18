@@ -60,7 +60,7 @@ def issue_service_token(
 
     client = _load_service_clients().get(credentials.username)
     configured_secret = client.get("secret", "") if isinstance(client, dict) else ""
-    if not configured_secret or not secrets.compare_digest(credentials.password, configured_secret):
+    if len(configured_secret) < 32 or not secrets.compare_digest(credentials.password, configured_secret):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid client credentials",
