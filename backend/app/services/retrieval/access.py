@@ -23,8 +23,11 @@ def chunk_access_clause(chunk_document_id_col, user_id: Optional[UUID]):
     return chunk_document_id_col.in_(select(Document.id).where(visible_documents_clause(user_id)))
 
 
-def organization_documents_clause(chunk_document_id_col):
+def organization_documents_clause(chunk_document_id_col, organization_id: UUID):
     """Service accounts see organization-shared documents, never private uploads."""
     return chunk_document_id_col.in_(
-        select(Document.id).where(Document.visibility == DocumentVisibility.ORGANIZATION)
+        select(Document.id).where(
+            Document.organization_id == organization_id,
+            Document.visibility == DocumentVisibility.ORGANIZATION,
+        )
     )
