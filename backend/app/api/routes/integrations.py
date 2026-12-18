@@ -74,14 +74,19 @@ async def search_knowledge(
         ) from exc
 
     document_ids = {row["chunk"].document_id for row in rows}
-    documents_result = await db.execute(
-        select(Document.id, Document.filename).where(
-            Document.id.in_(document_ids),
-            Document.organization_id == request.organization_id,
+    documents_result = (
+        await db.execute(
+            select(Document.id, Document.filename).where(
+                Document.id.in_(document_ids),
+                Document.organization_id == request.organization_id,
+            )
         )
-    ) if document_ids else None
+        if document_ids
+        else None
+    )
     document_names = {
-        document_id: filename for document_id, filename in (documents_result.all() if documents_result else [])
+        document_id: filename
+        for document_id, filename in (documents_result.all() if documents_result else [])
     }
 
     citations = [
