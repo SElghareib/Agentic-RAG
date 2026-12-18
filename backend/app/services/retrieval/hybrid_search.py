@@ -80,6 +80,7 @@ class HybridSearchService:
                     top_k=candidates,
                     document_ids=document_ids,
                     user_id=user_id,
+                    organization_only=organization_only,
                 )
         except Exception as e:
             logger.error(f"Keyword search failed: {e}", exc_info=True)
