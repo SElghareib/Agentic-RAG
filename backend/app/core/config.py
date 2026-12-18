@@ -42,6 +42,9 @@ class Settings(BaseSettings):
 
     # Security & Auth
     API_SECRET_KEY: str = "change-this-in-production"
+    SERVICE_TOKEN_SIGNING_KEY: str = ""
+    SERVICE_CLIENTS_JSON: str = "{}"
+    SERVICE_TOKEN_TTL_SECONDS: int = 900
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
