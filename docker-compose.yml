@@ -72,13 +72,6 @@ services:
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
       QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
       API_SECRET_KEY: ${API_SECRET_KEY:-change-this-in-production}
-      SERVICE_TOKEN_SIGNING_KEY: ${SERVICE_TOKEN_SIGNING_KEY:-}
-      SERVICE_CLIENTS_JSON: ${SERVICE_CLIENTS_JSON:-}
-      SERVICE_TOKEN_TTL_SECONDS: ${SERVICE_TOKEN_TTL_SECONDS:-900}
-      SERVICE_TOKEN_SIGNING_KEY: ${SERVICE_TOKEN_SIGNING_KEY:-}
-      SERVICE_CLIENTS_JSON: ${SERVICE_CLIENTS_JSON:-}
-      SERVICE_TOKEN_TTL_SECONDS: ${SERVICE_TOKEN_TTL_SECONDS:-900}
-      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000","http://localhost:3002"]}
     ports:
       - "8003:8000"
     depends_on:
@@ -104,7 +97,6 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: rag-celery-worker
-    env_file: .env
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
