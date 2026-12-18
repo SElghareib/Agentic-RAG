@@ -43,6 +43,7 @@ class HybridSearchService:
         vector_weight: Optional[float] = None,
         document_ids: Optional[list[UUID]] = None,
         user_id: Optional[UUID] = None,
+        organization_only: bool = False,
     ) -> list[dict]:
         """
         Returns up to top_k dicts, best first, each with:
@@ -65,6 +66,7 @@ class HybridSearchService:
                     top_k=candidates,
                     document_ids=document_ids,
                     user_id=user_id,
+                    organization_only=organization_only,
                 )
         except Exception as e:
             logger.error(f"Vector search failed: {e}", exc_info=True)
