@@ -64,7 +64,7 @@ class VectorSearchService:
 
         # Document-level access: private documents only for their uploader
         access = (
-            organization_documents_clause(Chunk.document_id)
+            organization_documents_clause(Chunk.document_id, organization_id)
             if organization_only
             else chunk_access_clause(Chunk.document_id, user_id)
         )
