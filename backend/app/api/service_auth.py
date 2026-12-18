@@ -45,7 +45,10 @@ def _signing_key() -> str:
 
 
 def _load_service_clients() -> dict[str, dict[str, Any]]:
-    """Load machine identities from deployment configuration, never from a user request."""
+    """Load machine identities from deployment configuration.
+
+    The request may choose a configured client, but cannot define its own permissions.
+    """
     try:
         clients = json.loads(settings.SERVICE_CLIENTS_JSON.strip() or "{}")
     except (TypeError, json.JSONDecodeError) as exc:
@@ -67,7 +70,10 @@ def issue_service_token(
     grant_type: str = Form(...),
     scope: str = Form(default=""),
 ) -> dict[str, Any]:
-    """Exchange provisioned client credentials for a short-lived, audience-bound token."""
+    """Exchange provisioned credentials for a short-lived token.
+
+    Scope and organization claims are copied only from the server-side client registry.
+    """
     if grant_type != "client_credentials":
         raise HTTPException(
             status_code=400,
@@ -119,9 +125,7 @@ def issue_service_token(
         )
 
     try:
-        organization_ids = {
-            UUID(str(value)) for value in raw_organization_ids
-        }
+        organization_ids = {UUID(str(value)) for value in raw_organization_ids}
     except (TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=503,
@@ -180,7 +184,10 @@ async def get_service_principal(
         )
         raw_organization_ids = payload.get("organization_ids", [])
         raw_scopes = payload.get("scope", [])
-        if not isinstance(raw_organization_ids, list) or not isinstance(raw_scopes, list):
+        if (
+            not isinstance(raw_organization_ids, list)
+            or not isinstance(raw_scopes, list)
+        ):
             raise ValueError("Invalid service token claims")
         if not all(isinstance(value, str) for value in raw_scopes):
             raise ValueError("Invalid service token scopes")
