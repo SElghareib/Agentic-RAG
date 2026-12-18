@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { streamChat, type Citation, type Session } from "@/lib/api";
 
 type Turn = {
+  id: number;
   question: string;
   answer: string;
   citations: Citation[];
@@ -11,87 +12,165 @@ type Turn = {
   error?: string;
 };
 
-export function Chat({ session }: { session: Session }) {
+const suggestions = [
+  "Summarize the key points in these documents.",
+  "What policies or requirements should I know about?",
+  "Compare the guidance across the available sources.",
+];
+
+function CitationCard({ citation }: { citation: Citation }) {
+  const score = Number.isFinite(citation.score) ? citation.score.toFixed(4) : "n/a";
+  return (
+    <article className="rag-citation-card">
+      <div className="rag-citation-top">
+        <span className="rag-citation-rank">SOURCE {String(citation.rank).padStart(2, "0")}</span>
+        <span className="rag-citation-match">SCORE {score}</span>
+      </div>
+      <strong>{citation.filename ?? `Document ${citation.document_id}`}</strong>
+      {citation.chunk_index != null && <span className="rag-citation-chunk">CHUNK {citation.chunk_index + 1}</span>}
+      <p>{citation.text}</p>
+    </article>
+  );
+}
+
+export function Chat({ session, onUnauthorized }: { session: Session; onUnauthorized: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const nextId = useRef(1);
 
-  // Update the last turn in place as events arrive
-  function patchLast(fn: (t: Turn) => Turn) {
-    setTurns((prev) => prev.map((t, i) => (i === prev.length - 1 ? fn(t) : t)));
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  }, [turns, busy]);
+
+  function patchTurn(id: number, fn: (turn: Turn) => Turn) {
+    setTurns((previous) => previous.map((turn) => turn.id === id ? fn(turn) : turn));
   }
 
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
+  async function send(event?: React.FormEvent) {
+    event?.preventDefault();
     const question = input.trim();
     if (!question || busy) return;
+
+    const id = nextId.current++;
     setInput("");
     setBusy(true);
-    setTurns((prev) => [...prev, { question, answer: "", citations: [], insufficient: false }]);
+    setTurns((previous) => [...previous, { id, question, answer: "", citations: [], insufficient: false }]);
     try {
       await streamChat(session, question, conversationId, {
         onStart: setConversationId,
-        onToken: (text) => patchLast((t) => ({ ...t, answer: t.answer + text })),
-        onCitation: (c) => patchLast((t) => ({ ...t, citations: [...t.citations, c] })),
-        onEnd: ({ insufficient_evidence }) => patchLast((t) => ({ ...t, insufficient: insufficient_evidence })),
-        onError: (message) => patchLast((t) => ({ ...t, error: message })),
+        onToken: (text) => patchTurn(id, (turn) => ({ ...turn, answer: turn.answer + text })),
+        onCitation: (citation) => patchTurn(id, (turn) => ({
+          ...turn,
+          citations: turn.citations.some((item) => item.chunk_id === citation.chunk_id)
+            ? turn.citations
+            : [...turn.citations, citation],
+        })),
+        onEnd: ({ insufficient_evidence }) => patchTurn(id, (turn) => ({ ...turn, insufficient: insufficient_evidence })),
+        onError: (message) => {
+          if (message.startsWith("401")) onUnauthorized();
+          patchTurn(id, (turn) => ({ ...turn, error: message }));
+        },
       });
-    } catch (err) {
-      patchLast((t) => ({ ...t, error: err instanceof Error ? err.message : "Request failed" }));
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "The request could not be completed.";
+      if (message.startsWith("401")) onUnauthorized();
+      patchTurn(id, (turn) => ({ ...turn, error: message }));
     } finally {
       setBusy(false);
+      inputRef.current?.focus();
+    }
+  }
+
+  function newConversation() {
+    if (busy) return;
+    setConversationId(null);
+    setTurns([]);
+    setInput("");
+    inputRef.current?.focus();
+  }
+
+  async function copyAnswer(turn: Turn) {
+    if (!turn.answer || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(turn.answer);
+      setCopiedId(turn.id);
+      window.setTimeout(() => setCopiedId((current) => current === turn.id ? null : current), 1600);
+    } catch {
+      patchTurn(turn.id, (item) => ({ ...item, error: "Your browser did not allow copying this answer." }));
     }
   }
 
   return (
-    <section>
-      <h2 style={{ fontSize: 16 }}>
-        Chat{" "}
-        {conversationId && (
-          <button
-            onClick={() => {
-              setConversationId(null);
-              setTurns([]);
-            }}
-          >
-            New conversation
-          </button>
-        )}
-      </h2>
-      <div style={{ minHeight: 300 }}>
-        {turns.map((t, i) => (
-          <div key={i} style={{ marginBottom: 16 }}>
-            <p style={{ fontWeight: 600 }}>{t.question}</p>
-            <p style={{ whiteSpace: "pre-wrap" }}>{t.answer || (busy && i === turns.length - 1 ? "…" : "")}</p>
-            {t.insufficient && <small>No relevant passages were found, so the model was not called.</small>}
-            {t.error && <p style={{ color: "#b00020" }}>{t.error}</p>}
-            {t.citations.length > 0 && (
-              <details>
-                <summary>{t.citations.length} source(s)</summary>
-                <ol>
-                  {t.citations.map((c) => (
-                    <li key={c.chunk_id} value={c.rank}>
-                      <strong>{c.filename ?? c.document_id}</strong>
-                      {c.chunk_index != null && ` · chunk ${c.chunk_index}`}
-                      <div style={{ fontSize: 12, color: "#555" }}>{c.text}</div>
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            )}
+    <section className="rag-panel rag-chat-panel">
+      <div className="rag-chat-heading">
+        <div><span className="rag-kicker">RETRIEVAL CONSOLE</span><h2>Ask your knowledge base</h2><p>Responses stream as they are generated. Open any citation to inspect its source passage.</p></div>
+        <div className={`rag-stream-status ${busy ? "streaming" : "idle"}`}><i />{busy ? "STREAMING" : "READY"}</div>
+      </div>
+
+      <div className="rag-chat-toolbar">
+        <div className="rag-conversation-label"><span className="rag-conversation-dot" />{conversationId ? `CONVERSATION ${conversationId.slice(0, 8)}` : "NEW CONVERSATION"}</div>
+        <button className="rag-text-button" onClick={newConversation} disabled={busy || turns.length === 0}>＋ New thread</button>
+      </div>
+
+      <div className="rag-message-stream" ref={scrollRef} aria-live="polite" aria-relevant="additions text">
+        {turns.length === 0 ? (
+          <div className="rag-chat-empty">
+            <div className="rag-chat-orb"><span /><i /><b /></div>
+            <span className="rag-kicker">READY WHEN YOU ARE</span>
+            <h3>Start with a question.</h3>
+            <p>Your documents are retrieved first. Answers arrive with the source passages that support them.</p>
+            <div className="rag-suggestion-list">
+              {suggestions.map((suggestion, index) => <button type="button" key={suggestion} onClick={() => { setInput(suggestion); inputRef.current?.focus(); }}><span>0{index + 1}</span>{suggestion}<b>↗</b></button>)}
+            </div>
+          </div>
+        ) : turns.map((turn) => (
+          <div className="rag-turn" key={turn.id}>
+            <div className="rag-user-message">
+              <span className="rag-user-avatar">YOU</span>
+              <div><span className="rag-message-label">YOUR QUESTION</span><p>{turn.question}</p></div>
+            </div>
+            <div className="rag-assistant-message">
+              <div className="rag-assistant-avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 20 6v6.4c0 4.5-3 7.7-8 9.8-5-2.1-8-5.3-8-9.8V6l8-3.2Z" /><path d="m8.5 12 2.2 2.2 4.8-4.8" /></svg></div>
+              <div className="rag-answer-body">
+                <div className="rag-message-label answer-label">GROUNDED RESPONSE <span>·</span> {turn.citations.length} SOURCES</div>
+                {turn.answer ? <p className="rag-answer-text">{turn.answer}</p> : busy && turn.id === turns[turns.length - 1].id ? <p className="rag-generating"><span className="rag-typing"><i /><i /><i /></span>Retrieving context and composing response…</p> : null}
+                {turn.insufficient && <div className="rag-evidence-warning"><span>!</span><div><strong>Insufficient evidence</strong><small>No relevant passages met the evidence threshold, so a generative answer was not requested.</small></div></div>}
+                {turn.error && <div className="rag-alert error" role="alert">{turn.error}</div>}
+                {turn.citations.length > 0 && (
+                  <div className="rag-citations">
+                    <div className="rag-citations-heading"><span>SOURCE EVIDENCE</span><span>{turn.citations.length} PASSAGES</span></div>
+                    {turn.citations.map((citation) => <CitationCard key={citation.chunk_id} citation={citation} />)}
+                  </div>
+                )}
+                {turn.answer && <div className="rag-answer-actions"><button onClick={() => void copyAnswer(turn)}>{copiedId === turn.id ? "✓ Copied" : "Copy response"}</button><span>Evidence-linked output</span></div>}
+              </div>
+            </div>
           </div>
         ))}
+        {busy && turns.length > 0 && <div className="rag-streaming-footer"><span className="rag-live-indicator" /> GENERATING RESPONSE</div>}
       </div>
-      <form onSubmit={send} style={{ display: "flex", gap: 8 }}>
-        <input
-          style={{ flex: 1 }}
-          placeholder="Ask about your documents…"
+
+      <form className="rag-composer" onSubmit={(event) => void send(event)}>
+        <div className="rag-composer-top"><span>ASK A QUESTION</span><span>{input.length}/1000</span></div>
+        <textarea
+          ref={inputRef}
           value={input}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); }
+          }}
+          placeholder="Ask something about your documents…"
           maxLength={1000}
-          onChange={(e) => setInput(e.target.value)}
+          rows={2}
+          aria-label="Question"
+          disabled={busy}
         />
-        <button disabled={busy}>Send</button>
+        <div className="rag-composer-bottom"><span><kbd>Enter</kbd> to send · <kbd>Shift + Enter</kbd> for a new line</span><button className="rag-send-button" type="submit" disabled={busy || !input.trim()}>{busy ? <span className="rag-spinner" /> : "Send question"}<span aria-hidden="true">↗</span></button></div>
       </form>
     </section>
   );

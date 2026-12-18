@@ -4,13 +4,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential libpq-dev curl \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 
-# Locked dependencies. The extra index provides the CPU-only torch wheel.
+# Install the locked Python dependencies. The project uses psycopg2-binary,
+# so PostgreSQL client headers and a system compiler are not required.
+# The pinned dependencies provide wheels for the supported Linux/Python target.
 COPY requirements.lock ./
 RUN pip install --upgrade pip && \
     pip install --index-url https://pypi.org/simple \

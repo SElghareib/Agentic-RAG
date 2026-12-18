@@ -15,6 +15,19 @@ A multi-tenant document Q&A backend with hybrid retrieval, asynchronous ingestio
 
 See [known limitations](#known-limitations) before using “production-ready” language.
 
+## Workspace UI
+
+The Next.js workspace has a responsive document-and-chat layout:
+
+- Sign in or create an account, then choose the organization context used for API requests.
+- Upload PDF, DOCX, Markdown, and TXT sources as organization-shared or private documents.
+- Monitor asynchronous ingestion and remove documents from the library.
+- Ask a question and watch the answer stream into the conversation.
+- Inspect cited source passages, chunk indexes, and the raw retrieval score returned by the backend.
+- Start a new conversation or copy an answer. When evidence is insufficient, the interface surfaces that result rather than presenting an unsupported response.
+
+On desktop, the document library and chat are side by side. On narrower screens, a workspace switcher lets the user move between the two views. The frontend uses system fonts and does not make third-party font requests.
+
 ## How it works
 
 ```text
