@@ -33,7 +33,7 @@ class ServicePrincipal:
 
 def _signing_key() -> str:
     key = settings.SERVICE_TOKEN_SIGNING_KEY
-    if len(key) < 32:
+    if len(key) < 32 or key.lower().startswith(("replace-with-", "change-me", "your-")):
         raise HTTPException(status_code=503, detail="Service token signing key is not configured")
     return key
 
@@ -65,7 +65,12 @@ def issue_service_token(
 
     client = _load_service_clients().get(credentials.username)
     configured_secret = client.get("secret", "") if isinstance(client, dict) else ""
-    if not isinstance(configured_secret, str) or len(configured_secret) < 32 or not secrets.compare_digest(credentials.password, configured_secret):
+    if (
+        not isinstance(configured_secret, str)
+        or len(configured_secret) < 32
+        or configured_secret.lower().startswith(("replace-with-", "change-me", "your-"))
+        or not secrets.compare_digest(credentials.password, configured_secret)
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid client credentials",
