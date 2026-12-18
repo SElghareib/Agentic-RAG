@@ -170,7 +170,7 @@ export default function ApiReferencePage() {
         <div><strong>Explore the full application schema</strong><p>FastAPI exposes routes for authentication, documents, chat, retrieval, and integrations.</p></div>
         <div className="rag-api-doc-actions">
           <a href={`${API_URL}/docs`} target="_blank" rel="noreferrer">Swagger UI <Glyph name="external" /></a>
-          <a href={`${API_URL}/openapi.json`} target="_blank" rel="noreferrer">OpenAPI JSON <ExternalLink size={13} /></a>
+          <a href={`${API_URL}/openapi.json`} target="_blank" rel="noreferrer">OpenAPI JSON <Glyph name="external" /></a>
         </div>
       </div>
 
