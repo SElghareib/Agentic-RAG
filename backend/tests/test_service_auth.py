@@ -19,13 +19,15 @@ def test_client_credentials_produce_short_lived_audience_bound_token(monkeypatch
     monkeypatch.setattr(
         settings,
         "SERVICE_CLIENTS_JSON",
-        json.dumps({
-            "nexus-oms": {
-                "secret": secret,
-                "scopes": ["knowledge:search"],
-                "organization_ids": [str(organization_id)],
+        json.dumps(
+            {
+                "nexus-oms": {
+                    "secret": secret,
+                    "scopes": ["knowledge:search"],
+                    "organization_ids": [str(organization_id)],
+                }
             }
-        }),
+        ),
     )
     monkeypatch.setattr(settings, "SERVICE_TOKEN_SIGNING_KEY", signing_key)
     monkeypatch.setattr(settings, "SERVICE_TOKEN_TTL_SECONDS", 900)
@@ -90,15 +92,21 @@ def test_client_cannot_request_unconfigured_scope(monkeypatch):
     monkeypatch.setattr(
         settings,
         "SERVICE_CLIENTS_JSON",
-        json.dumps({
-            "nexus-oms": {
-                "secret": "nexus-rag-test-client-secret-with-32-characters",
-                "scopes": ["knowledge:search"],
-                "organization_ids": ["9a8b7c6d-5e4f-4321-9876-abcdef012345"],
+        json.dumps(
+            {
+                "nexus-oms": {
+                    "secret": "nexus-rag-test-client-secret-with-32-characters",
+                    "scopes": ["knowledge:search"],
+                    "organization_ids": ["9a8b7c6d-5e4f-4321-9876-abcdef012345"],
+                }
             }
-        }),
+        ),
     )
-    monkeypatch.setattr(settings, "SERVICE_TOKEN_SIGNING_KEY", "agentic-rag-test-signing-key-with-at-least-32-characters")
+    monkeypatch.setattr(
+        settings,
+        "SERVICE_TOKEN_SIGNING_KEY",
+        "agentic-rag-test-signing-key-with-at-least-32-characters",
+    )
 
     with pytest.raises(HTTPException) as error:
         service_auth.issue_service_token(
