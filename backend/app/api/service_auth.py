@@ -184,10 +184,7 @@ async def get_service_principal(
         )
         raw_organization_ids = payload.get("organization_ids", [])
         raw_scopes = payload.get("scope", [])
-        if (
-            not isinstance(raw_organization_ids, list)
-            or not isinstance(raw_scopes, list)
-        ):
+        if not isinstance(raw_organization_ids, list) or not isinstance(raw_scopes, list):
             raise ValueError("Invalid service token claims")
         if not all(isinstance(value, str) for value in raw_scopes):
             raise ValueError("Invalid service token scopes")
