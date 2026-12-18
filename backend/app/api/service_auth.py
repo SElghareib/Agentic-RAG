@@ -8,7 +8,12 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import Depends, Form, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBasic, HTTPBasicCredentials, HTTPBearer
+from fastapi.security import (
+    HTTPAuthorizationCredentials,
+    HTTPBasic,
+    HTTPBasicCredentials,
+    HTTPBearer,
+)
 from jose import JWTError, jwt
 
 from app.core.config import settings
