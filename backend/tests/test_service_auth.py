@@ -79,9 +79,7 @@ async def test_service_principal_enforces_scope_and_organization_allowlist(monke
         scope="knowledge:search",
     )
     principal = await service_auth.get_service_principal(
-        HTTPAuthorizationCredentials(
-            scheme="Bearer", credentials=issued["access_token"]
-        )
+        HTTPAuthorizationCredentials(scheme="Bearer", credentials=issued["access_token"])
     )
 
     assert principal.client_id == "nexus-oms"
