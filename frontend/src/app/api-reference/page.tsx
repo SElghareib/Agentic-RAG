@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Code2, Copy, ExternalLink, Search, ShieldCheck } from "lucide-react";
 import { API_URL } from "@/lib/api";
 
 type Endpoint = {
@@ -48,6 +47,19 @@ const searchExample = `curl -X POST "$RAG_API/api/v1/integrations/knowledge/sear
   -H "Content-Type: application/json" \\\
   -d '{"organization_id":"<organization-uuid>","query":"cancellation policy","top_k":5}'`;
 
+function Glyph({ name }: { name: "arrow-left" | "check" | "code" | "copy" | "external" | "search" | "shield" }) {
+  const symbols = {
+    "arrow-left": "←",
+    check: "✓",
+    code: "{ }",
+    copy: "▣",
+    external: "↗",
+    search: "⌕",
+    shield: "◇",
+  };
+  return <span className="rag-api-glyph" aria-hidden="true">{symbols[name]}</span>;
+}
+
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -66,7 +78,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 
   return (
     <button type="button" className="rag-api-copy" onClick={() => void copy()} aria-label={label}>
-      {copied ? <Check size={13} /> : <Copy size={13} />}
+      {copied ? <Glyph name="check" /> : <Glyph name="copy" />}
       {copied ? "Copied" : label}
       {failed && <span role="status"> · Clipboard unavailable</span>}
     </button>
@@ -88,11 +100,11 @@ export default function ApiReferencePage() {
     <main className="rag-api-page">
       <header className="rag-topbar">
         <Link className="rag-brand" href="/">
-          <span className="rag-brand-mark"><ShieldCheck /></span>
+          <span className="rag-brand-mark"><Glyph name="shield" /></span>
           <span className="rag-brand-copy"><strong>AGENTIC<span> / RAG</span></strong><small>PRIVATE DOCUMENT INTELLIGENCE</small></span>
         </Link>
         <div className="rag-topbar-actions">
-          <Link className="rag-api-back" href="/"><ArrowLeft size={13} /> Workspace</Link>
+          <Link className="rag-api-back" href="/"><Glyph name="arrow-left" /> Workspace</Link>
         </div>
       </header>
 
@@ -106,13 +118,13 @@ export default function ApiReferencePage() {
             the consuming application remains responsible for its own answer composition.
           </p>
         </div>
-        <span className="rag-api-version"><Code2 size={15} /> REST · V1</span>
+        <span className="rag-api-version"><Glyph name="code" /> REST · V1</span>
       </section>
 
       <section className="rag-api-principles">
-        <article><ShieldCheck size={17} color="var(--rag-accent)" /><strong>Organization allowlist</strong><p>Each machine client is restricted to explicitly approved organization IDs.</p></article>
-        <article><Code2 size={17} color="var(--rag-accent)" /><strong>Read-only retrieval</strong><p>Private uploads stay private; this contract cannot modify documents or conversations.</p></article>
-        <article><Copy size={17} color="var(--rag-accent)" /><strong>Traceable evidence</strong><p>Results include ranked citations and a clear insufficient-evidence signal.</p></article>
+        <article><Glyph name="shield" /><strong>Organization allowlist</strong><p>Each machine client is restricted to explicitly approved organization IDs.</p></article>
+        <article><Glyph name="code" /><strong>Read-only retrieval</strong><p>Private uploads stay private; this contract cannot modify documents or conversations.</p></article>
+        <article><Glyph name="copy" /><strong>Traceable evidence</strong><p>Results include ranked citations and a clear insufficient-evidence signal.</p></article>
       </section>
 
       <section>
@@ -120,7 +132,7 @@ export default function ApiReferencePage() {
           <div><span className="rag-kicker">CONTRACT CATALOGUE</span><h2>Available endpoints</h2></div>
           <span>{filtered.length} of {endpoints.length} routes</span>
         </div>
-        <label className="rag-api-search"><Search size={15} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by route, permission, or purpose…" aria-label="Search API endpoints" /></label>
+        <label className="rag-api-search"><Glyph name="search" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by route, permission, or purpose…" aria-label="Search API endpoints" /></label>
         <div className="rag-api-endpoints">
           {filtered.map(endpoint => (
             <article className="rag-api-endpoint" key={endpoint.path}>
@@ -157,7 +169,7 @@ export default function ApiReferencePage() {
       <div className="rag-api-doc-links">
         <div><strong>Explore the full application schema</strong><p>FastAPI exposes routes for authentication, documents, chat, retrieval, and integrations.</p></div>
         <div className="rag-api-doc-actions">
-          <a href={`${API_URL}/docs`} target="_blank" rel="noreferrer">Swagger UI <ExternalLink size={13} /></a>
+          <a href={`${API_URL}/docs`} target="_blank" rel="noreferrer">Swagger UI <Glyph name="external" /></a>
           <a href={`${API_URL}/openapi.json`} target="_blank" rel="noreferrer">OpenAPI JSON <ExternalLink size={13} /></a>
         </div>
       </div>
