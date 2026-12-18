@@ -3,6 +3,7 @@
 from functools import lru_cache
 from typing import List, Optional
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -44,7 +45,7 @@ class Settings(BaseSettings):
     API_SECRET_KEY: str = "change-this-in-production"
     SERVICE_TOKEN_SIGNING_KEY: str = ""
     SERVICE_CLIENTS_JSON: str = "{}"
-    SERVICE_TOKEN_TTL_SECONDS: int = 900
+    SERVICE_TOKEN_TTL_SECONDS: int = Field(default=900, ge=60, le=3600)
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
