@@ -35,9 +35,7 @@ def _signing_key() -> str:
     key = settings.SERVICE_TOKEN_SIGNING_KEY
     is_placeholder = key.lower().startswith(("replace-with-", "change-me", "your-"))
     if len(key) < 32 or is_placeholder:
-        raise HTTPException(
-            status_code=503, detail="Service token signing key is not configured"
-        )
+        raise HTTPException(status_code=503, detail="Service token signing key is not configured")
     return key
 
 
@@ -45,9 +43,7 @@ def _load_service_clients() -> dict[str, dict[str, Any]]:
     try:
         clients = json.loads(settings.SERVICE_CLIENTS_JSON.strip() or "{}")
     except (TypeError, json.JSONDecodeError) as exc:
-        raise HTTPException(
-            status_code=503, detail="Service authentication is misconfigured"
-        ) from exc
+        raise HTTPException(status_code=503, detail="Service authentication is misconfigured") from exc
     if not isinstance(clients, dict):
         raise HTTPException(
             status_code=503, detail="Service authentication is misconfigured"
@@ -62,9 +58,7 @@ def issue_service_token(
 ):
     """Exchange provisioned client credentials for a short-lived, audience-bound token."""
     if grant_type != "client_credentials":
-        raise HTTPException(
-            status_code=400, detail="grant_type must be client_credentials"
-        )
+        raise HTTPException(status_code=400, detail="grant_type must be client_credentials")
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -77,9 +71,7 @@ def issue_service_token(
     if (
         not isinstance(configured_secret, str)
         or len(configured_secret) < 32
-        or configured_secret.lower().startswith(
-            ("replace-with-", "change-me", "your-")
-        )
+        or configured_secret.lower().startswith(("replace-with-", "change-me", "your-"))
         or not secrets.compare_digest(credentials.password, configured_secret)
     ):
         raise HTTPException(
@@ -100,9 +92,7 @@ def issue_service_token(
             status_code=503, detail="Service organization allowlist is invalid"
         ) from exc
     if not organization_ids:
-        raise HTTPException(
-            status_code=503, detail="Service organization allowlist is empty"
-        )
+        raise HTTPException(status_code=503, detail="Service organization allowlist is empty")
 
     now = datetime.utcnow()
     expires_in = settings.SERVICE_TOKEN_TTL_SECONDS
@@ -142,9 +132,7 @@ async def get_service_principal(
             issuer=SERVICE_ISSUER,
             audience=SERVICE_AUDIENCE,
         )
-        organization_ids = frozenset(
-            UUID(value) for value in payload.get("organization_ids", [])
-        )
+        organization_ids = frozenset(UUID(value) for value in payload.get("organization_ids", []))
     except (JWTError, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -167,9 +155,7 @@ def require_service_scope(required_scope: str):
         principal: ServicePrincipal = Depends(get_service_principal),
     ) -> ServicePrincipal:
         if required_scope not in principal.scopes:
-            raise HTTPException(
-                status_code=403, detail="Service token lacks the required scope"
-            )
+            raise HTTPException(status_code=403, detail="Service token lacks the required scope")
         return principal
 
     return dependency
