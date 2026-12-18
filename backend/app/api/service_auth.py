@@ -142,7 +142,9 @@ async def get_service_principal(
             issuer=SERVICE_ISSUER,
             audience=SERVICE_AUDIENCE,
         )
-        organization_ids = frozenset(UUID(value) for value in payload.get("organization_ids", []))
+        organization_ids = frozenset(
+            UUID(value) for value in payload.get("organization_ids", [])
+        )
     except (JWTError, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -166,8 +168,8 @@ def require_service_scope(required_scope: str):
     ) -> ServicePrincipal:
         if required_scope not in principal.scopes:
             raise HTTPException(
-            status_code=403, detail="Service token lacks the required scope"
-        )
+                status_code=403, detail="Service token lacks the required scope"
+            )
         return principal
 
     return dependency
