@@ -35,7 +35,7 @@ def _signing_key() -> str:
 
 def _load_service_clients() -> dict[str, dict[str, Any]]:
     try:
-        clients = json.loads(settings.SERVICE_CLIENTS_JSON)
+        clients = json.loads(settings.SERVICE_CLIENTS_JSON.strip() or "{}")
     except (TypeError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=503, detail="Service authentication is misconfigured") from exc
     if not isinstance(clients, dict):
@@ -60,7 +60,7 @@ def issue_service_token(
 
     client = _load_service_clients().get(credentials.username)
     configured_secret = client.get("secret", "") if isinstance(client, dict) else ""
-    if len(configured_secret) < 32 or not secrets.compare_digest(credentials.password, configured_secret):
+    if not isinstance(configured_secret, str) or len(configured_secret) < 32 or not secrets.compare_digest(credentials.password, configured_secret):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid client credentials",
