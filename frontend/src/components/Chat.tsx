@@ -27,7 +27,7 @@ function CitationCard({ citation }: { citation: Citation }) {
         <span className="rag-citation-match">Score {score}</span>
       </div>
       <strong>{citation.filename ?? `Document ${citation.document_id}`}</strong>
-      {citation.chunk_index != null && <span className="rag-citation-chunk">CHUNK {citation.chunk_index + 1}</span>}
+      {citation.chunk_index != null && <span className="rag-citation-chunk">Chunk {citation.chunk_index + 1}</span>}
       <p>{citation.text}</p>
     </article>
   );
