@@ -54,7 +54,6 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: rag-backend
-    env_file: .env
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -65,13 +64,19 @@ services:
       REDIS_URL: redis://redis:6379/0
       OTEL_EXPORTER_ENDPOINT: http://jaeger:4317
       OTEL_SERVICE_NAME: rag-backend
-      ENVIRONMENT: development
+      ENVIRONMENT: demo
       INSTANCE_ID: backend-1
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
       LLM_PROVIDER: dashscope
-      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
       QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
-      API_SECRET_KEY: ${API_SECRET_KEY:-change-this-in-production}
+      API_SECRET_KEY: ${API_SECRET_KEY:-local-demo-rag-api-secret-change-before-deployment}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-NexusAdmin123!}
+      DEMO_OPERATOR_PASSWORD: ${DEMO_OPERATOR_PASSWORD:-NexusOperator123!}
+      DEMO_VIEWER_PASSWORD: ${DEMO_VIEWER_PASSWORD:-NexusViewer123!}
+      SERVICE_TOKEN_SIGNING_KEY: ${SERVICE_TOKEN_SIGNING_KEY:-local-demo-service-token-signing-key-change-before-deployment}
+      SERVICE_CLIENTS_JSON: '{"nexus-oms":{"secret":"local-demo-nexus-rag-client-secret-change-before-deployment","scopes":["knowledge:search","integrations:health"],"organization_ids":["00000000-0000-0000-0000-000000000001"]}}'
+      CORS_ORIGINS: '["http://localhost:3000","http://localhost:3001","http://localhost:3002"]'
     ports:
       - "8003:8000"
     depends_on:

@@ -204,6 +204,21 @@ class RAGService:
                 insufficient_evidence=True,
             )
 
+        # A downloadable demo must remain useful without a personal provider key.
+        # In demo mode only, return a transparent extractive answer from the top
+        # retrieved passage and retain the normal citation path. Production still
+        # requires the configured Qwen provider.
+        if settings.ENVIRONMENT.strip().lower() == "demo" and not settings.DASHSCOPE_API_KEY:
+            answer = (
+                "Demo mode (extractive answer): the most relevant source says: "
+                f"{retrieved[0]['chunk'].content[:700]} [Source 1]"
+            )
+            return RAGResult(
+                answer=answer,
+                citations=self.extract_citations(answer, retrieved),
+                model="local-demo-extractive",
+            )
+
         messages = self._build_messages(query, retrieved, conversation_history)
         logger.info(f"Sending {len(messages)} messages to LLM with {len(retrieved)} context chunks")
         with phase("rag.generation", model=settings.QWEN_MODEL):
@@ -250,6 +265,20 @@ class RAGService:
             yield {
                 "type": "done",
                 "data": {"insufficient_evidence": True, "model": settings.QWEN_MODEL},
+            }
+            return
+
+        if settings.ENVIRONMENT.strip().lower() == "demo" and not settings.DASHSCOPE_API_KEY:
+            answer = (
+                "Demo mode (extractive answer): the most relevant source says: "
+                f"{retrieved[0]['chunk'].content[:700]} [Source 1]"
+            )
+            yield {"type": "token", "data": answer}
+            for citation in self.extract_citations(answer, retrieved):
+                yield {"type": "citation", "data": citation.model_dump(mode="json")}
+            yield {
+                "type": "done",
+                "data": {"insufficient_evidence": False, "model": "local-demo-extractive"},
             }
             return
 

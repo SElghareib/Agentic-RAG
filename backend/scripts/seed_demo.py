@@ -151,8 +151,11 @@ async def _ensure_user(
     result = await db.execute(select(User).where(func.lower(User.email) == normalized))
     user = result.scalar_one_or_none()
     if user is not None:
-        if not user.is_active:
-            raise RuntimeError(f"Reserved demo account is inactive: {normalized}")
+        # These addresses are reserved demo identities. Reconcile their password
+        # on each demo seed so all project databases accept the same credentials.
+        user.hashed_password = get_password_hash(password)
+        user.full_name = full_name
+        user.is_active = True
         return user, False
 
     user = User(
