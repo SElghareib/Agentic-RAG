@@ -21,7 +21,7 @@ from app.api.routes import (
     retrieval,
 )
 from app.core.config import settings
-from app.core.database import close_db, init_db
+from app.core.database import async_session_maker, close_db, init_db
 from app.core.observability import init_observability, shutdown_observability
 from app.middleware.observability import ObservabilityMiddleware
 from app.middleware.rate_limiter import setup_rate_limiter
@@ -53,6 +53,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Initialize database
     await init_db()
+
+    # Build the portfolio demo automatically on first boot. The seeder uses the
+    # production chunker, BGE-M3 embeddings and hybrid retriever; it is idempotent
+    # and is intentionally excluded from production deployments.
+    if settings.ENVIRONMENT.strip().lower() == "demo":
+        from scripts.seed_demo import seed_demo_data
+
+        async with async_session_maker() as seed_session:
+            try:
+                seeded = await seed_demo_data(seed_session)
+                await seed_session.commit()
+                logger.info("Agentic-RAG demo data ready: %s", seeded)
+            except Exception:
+                await seed_session.rollback()
+                logger.exception("Agentic-RAG demo initialization failed")
+                raise
 
     logger.info(f"✓ {settings.APP_NAME} v{settings.APP_VERSION} started")
     logger.info(f"  Debug mode: {settings.DEBUG}")
