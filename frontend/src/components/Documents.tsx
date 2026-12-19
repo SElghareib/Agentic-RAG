@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { deleteDocument, listDocuments, uploadDocument, type Doc, type Session } from "@/lib/api";
+import { canManageDocuments, deleteDocument, listDocuments, uploadDocument, type Doc, type Session } from "@/lib/api";
 
 function FileGlyph() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.75h6.5L19 9.2v10.05A1.75 1.75 0 0 1 17.25 21h-10.5A1.75 1.75 0 0 1 5 19.25V5.5A1.75 1.75 0 0 1 6.75 3.75Z" /><path d="M13 4v5.5h5.5M8.5 13h7M8.5 16.5h7" /></svg>;
@@ -22,6 +22,7 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
   const [loading, setLoading] = useState(true);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const canManage = canManageDocuments(session);
 
   const handleError = useCallback((cause: unknown, fallback: string) => {
     const message = cause instanceof Error ? cause.message : fallback;
@@ -86,7 +87,7 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
         <span className="rag-count-badge">{docs.length.toString().padStart(2, "0")} <small>FILES</small></span>
       </div>
 
-      <div className="rag-upload-settings">
+      <div className="rag-upload-settings" hidden={!canManage}>
         <label htmlFor="rag-visibility">Sharing</label>
         <select id="rag-visibility" value={visibility} onChange={(event) => setVisibility(event.target.value as "organization" | "private")}>
           <option value="organization">Organization shared</option>
@@ -95,7 +96,7 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
       </div>
 
       <div
-        className={`rag-dropzone ${dragging ? "dragging" : ""} ${uploading ? "uploading" : ""}`}
+        className={`rag-dropzone ${dragging ? "dragging" : ""} ${uploading ? "uploading" : ""}`} hidden={!canManage}
         onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
         onDrop={(event) => { event.preventDefault(); setDragging(false); void onFile(event.dataTransfer.files?.[0]); }}
@@ -108,6 +109,7 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
           onChange={(event) => void onFile(event.target.files?.[0])}
           disabled={uploading}
           className="rag-visually-hidden"
+          disabled={!canManage || uploading}
         />
         <div className="rag-upload-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 15.5v3A2 2 0 0 0 6.5 20.5h11a2 2 0 0 0 2-2v-3" /></svg></div>
         <strong>{uploading ? "Adding your document…" : "Drop a document here"}</strong>
@@ -116,6 +118,7 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
         <small>Files are processed asynchronously. You can keep working.</small>
       </div>
 
+      {!canManage && <div className="rag-alert info" role="status">Read-only demo account. You can inspect shared documents and citations, but uploads and deletions are disabled.</div>}
       {error && <div className="rag-alert error" role="alert">{error}</div>}
       {success && <div className="rag-alert success" role="status">{success}</div>}
 
@@ -134,7 +137,7 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
               {document.error_message && <small className="rag-document-error">{document.error_message}</small>}
             </div>
             <div className={`rag-doc-status ${document.status}`}><i />{statusLabel(document.status)}</div>
-            <button className="rag-delete-button" onClick={() => void remove(document)} aria-label={`Delete ${document.filename}`} title="Delete document">×</button>
+            {canManage && <button className="rag-delete-button" onClick={() => void remove(document)} aria-label={`Delete ${document.filename}`} title="Delete document">×</button>}
           </article>
         ))}
       </div>
