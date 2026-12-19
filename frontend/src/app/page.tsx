@@ -61,9 +61,9 @@ function AuthForm({ onSession }: { onSession: (session: Session) => void }) {
       <section className="rag-auth-card">
         <Brand />
         <div className="rag-auth-intro">
-          <span className="rag-kicker">PRIVATE KNOWLEDGE, MADE USEFUL</span>
-          <h1>Ask better questions.<br /><em>See the evidence.</em></h1>
-          <p>Bring your team’s documents into one searchable space. Get streamed answers with source passages you can inspect.</p>
+          <span className="rag-kicker">DOCUMENT RESEARCH / PRIVATE WORKSPACE</span>
+          <h1>Find what matters.<br /><em>Keep the evidence.</em></h1>
+          <p>Search the material your team already trusts. Review the source passages alongside every answer.</p>
         </div>
         <div className="rag-auth-tabs" role="tablist" aria-label="Account access">
           <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setError(""); }}>Sign in</button>
@@ -78,7 +78,7 @@ function AuthForm({ onSession }: { onSession: (session: Session) => void }) {
           {error && <div className="rag-alert error" role="alert">{error}</div>}
           <button className="rag-button primary full" disabled={busy}>{busy ? <><span className="rag-spinner" /> Connecting…</> : mode === "login" ? "Enter workspace" : "Create workspace"}<span aria-hidden="true">↗</span></button>
         </form>
-        <div className="rag-auth-note"><span className="secure-dot" /> Organization-scoped access · Source-linked responses</div>
+        <div className="rag-auth-note"><span className="secure-dot" /> Organization-scoped documents · Inspectable citations</div>
       </section>
       <p className="rag-auth-caption">PRIVATE DOCUMENTS · TRACEABLE ANSWERS</p>
     </main>
