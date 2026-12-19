@@ -95,6 +95,10 @@ async def upload_document(
     """
     from sqlalchemy import select
 
+    # A rollback expires ORM entities. Keep the scalar identity locally so the
+    # duplicate-recovery query does not trigger async lazy loading.
+    user_id = current_user.id
+
     if visibility not in DocumentVisibility.ALL:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -117,7 +121,7 @@ async def upload_document(
         .where(
             Document.file_hash == file_hash,
             Document.organization_id == organization_id,
-            visible_documents_clause(current_user.id),
+            visible_documents_clause(user_id),
             Document.status.in_([DocumentStatus.READY, DocumentStatus.PROCESSING]),
         )
         .limit(1)
@@ -136,7 +140,7 @@ async def upload_document(
     # Create document record
     document = Document(
         organization_id=organization_id,
-        uploaded_by=current_user.id,
+        uploaded_by=user_id,
         filename=file.filename,
         file_hash=file_hash,
         mime_type=file.content_type,
@@ -156,7 +160,7 @@ async def upload_document(
             .where(
                 Document.file_hash == file_hash,
                 Document.organization_id == organization_id,
-                visible_documents_clause(current_user.id),
+                visible_documents_clause(user_id),
                 Document.status.in_([DocumentStatus.READY, DocumentStatus.PROCESSING]),
             )
             .limit(1)
@@ -232,7 +236,7 @@ async def list_documents(
     # Build query
     query = select(Document).where(
         Document.organization_id == organization_id,
-        visible_documents_clause(current_user.id),
+        visible_documents_clause(user_id),
     )
 
     # Apply filters
@@ -273,7 +277,7 @@ async def get_document(
         select(Document).where(
             Document.id == document_id,
             Document.organization_id == organization_id,
-            visible_documents_clause(current_user.id),
+            visible_documents_clause(user_id),
         )
     )
     document = result.scalar_one_or_none()
@@ -305,7 +309,7 @@ async def delete_document(
         select(Document).where(
             Document.id == document_id,
             Document.organization_id == organization_id,
-            visible_documents_clause(current_user.id),
+            visible_documents_clause(user_id),
         )
     )
     document = result.scalar_one_or_none()
@@ -353,7 +357,7 @@ async def reprocess_document(
         select(Document).where(
             Document.id == document_id,
             Document.organization_id == organization_id,
-            visible_documents_clause(current_user.id),
+            visible_documents_clause(user_id),
         )
     )
     document = result.scalar_one_or_none()
