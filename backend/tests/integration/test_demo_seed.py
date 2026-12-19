@@ -1,5 +1,5 @@
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.core.database import async_session_maker
 from app.models import Chunk, Conversation, Document, Message, OrganizationMember, User
