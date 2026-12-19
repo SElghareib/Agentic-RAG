@@ -3,6 +3,7 @@
 from functools import lru_cache
 from typing import List, Optional
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -42,8 +43,15 @@ class Settings(BaseSettings):
 
     # Security & Auth
     API_SECRET_KEY: str = "change-this-in-production"
+    SERVICE_TOKEN_SIGNING_KEY: str = ""
+    SERVICE_CLIENTS_JSON: str = "{}"
+    SERVICE_TOKEN_TTL_SECONDS: int = Field(default=900, ge=60, le=3600)
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    # Shared with Nexus OMS and Aegis for the local portfolio demo.
+    DEMO_ADMIN_PASSWORD: str = "NexusAdmin123!"
+    DEMO_OPERATOR_PASSWORD: str = "NexusOperator123!"
+    DEMO_VIEWER_PASSWORD: str = "NexusViewer123!"
 
     # Rate Limiting (per client IP)
     RATE_LIMIT_PER_MINUTE: int = 60

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { streamChat, type Citation, type Session } from "@/lib/api";
+import { getConversationMessages, listConversations, streamChat, type Citation, type Session } from "@/lib/api";
 
 type Turn = {
   id: number;
@@ -39,9 +39,64 @@ export function Chat({ session, onUnauthorized }: { session: Session; onUnauthor
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [loadedDemoTitle, setLoadedDemoTitle] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const nextId = useRef(1);
+  const userStarted = useRef(false);
+
+  // Load the saved sample walkthrough for each seeded account. This uses the
+  // normal conversation API, so the displayed answers and citations are the
+  // same persisted records returned by the backend rather than mock UI data.
+  useEffect(() => {
+    let active = true;
+
+    async function loadDemoConversation() {
+      try {
+        const result = await listConversations(session);
+        const demo = result.conversations.find(
+          item => item.metadata?.demo_seed_version === 1,
+        );
+        if (!demo) return;
+
+        const messages = await getConversationMessages(session, demo.id);
+        if (!active || userStarted.current) return;
+
+        const loadedTurns: Turn[] = [];
+        let pendingQuestion: string | null = null;
+
+        for (const message of messages) {
+          if (message.role === "user") {
+            pendingQuestion = message.content;
+            continue;
+          }
+          if (message.role !== "assistant" || pendingQuestion === null) continue;
+
+          loadedTurns.push({
+            id: loadedTurns.length + 1,
+            question: pendingQuestion,
+            answer: message.content,
+            citations: message.citations ?? [],
+            insufficient: Boolean(message.metadata?.insufficient_evidence),
+          });
+          pendingQuestion = null;
+        }
+
+        if (!loadedTurns.length) return;
+        setConversationId(demo.id);
+        setLoadedDemoTitle(demo.title || "Operations policy walkthrough");
+        setTurns(loadedTurns);
+        nextId.current = loadedTurns.length + 1;
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "";
+        if (message.startsWith("401")) onUnauthorized();
+        // Missing demo data is normal for accounts created outside the seed flow.
+      }
+    }
+
+    void loadDemoConversation();
+    return () => { active = false; };
+  }, [session, onUnauthorized]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -56,6 +111,7 @@ export function Chat({ session, onUnauthorized }: { session: Session; onUnauthor
     const question = input.trim();
     if (!question || busy) return;
 
+    userStarted.current = true;
     const id = nextId.current++;
     setInput("");
     setBusy(true);
@@ -88,7 +144,9 @@ export function Chat({ session, onUnauthorized }: { session: Session; onUnauthor
 
   function newConversation() {
     if (busy) return;
+    userStarted.current = true;
     setConversationId(null);
+    setLoadedDemoTitle(null);
     setTurns([]);
     setInput("");
     inputRef.current?.focus();
@@ -113,7 +171,7 @@ export function Chat({ session, onUnauthorized }: { session: Session; onUnauthor
       </div>
 
       <div className="rag-chat-toolbar">
-        <div className="rag-conversation-label"><span className="rag-conversation-dot" />{conversationId ? `CONVERSATION ${conversationId.slice(0, 8)}` : "NEW CONVERSATION"}</div>
+        <div className="rag-conversation-label"><span className="rag-conversation-dot" />{loadedDemoTitle ? `DEMO / ${loadedDemoTitle.toUpperCase()}` : conversationId ? `CONVERSATION ${conversationId.slice(0, 8)}` : "NEW CONVERSATION"}</div>
         <button className="rag-text-button" onClick={newConversation} disabled={busy || turns.length === 0}>＋ New thread</button>
       </div>
 

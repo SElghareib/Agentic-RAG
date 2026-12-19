@@ -42,7 +42,7 @@ jobs:
       - name: Lint
         run: ruff check app tests alembic scripts
       - name: Format check
-        run: black --check app tests alembic scripts
+        run: black --check --diff app tests alembic scripts
       - name: Migrate test database
         run: alembic upgrade head
       - name: Unit and integration tests

@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-ragpassword}
       POSTGRES_DB: ${DB_NAME:-ragdb}
     ports:
-      - "5432:5432"
+      - "5435:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +24,7 @@ services:
     image: redis:7-alpine
     container_name: rag-redis
     ports:
-      - "6379:6379"
+      - "6381:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -42,9 +42,9 @@ services:
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
     ports:
-      - "16686:16686"  # Jaeger UI
-      - "4317:4317"    # OTLP gRPC
-      - "4318:4318"    # OTLP HTTP
+      - "16687:16686"  # Jaeger UI
+      - "4319:4317"    # OTLP gRPC
+      - "4320:4318"    # OTLP HTTP
     networks:
       - rag-network
 
@@ -54,6 +54,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: rag-backend
+    env_file: .env
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -72,7 +73,7 @@ services:
       QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
       API_SECRET_KEY: ${API_SECRET_KEY:-change-this-in-production}
     ports:
-      - "8000:8000"
+      - "8003:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -133,9 +134,9 @@ services:
       dockerfile: Dockerfile
     container_name: rag-frontend
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: http://localhost:8003
     ports:
-      - "3000:3000"
+      - "3002:3000"
     depends_on:
       - backend
     volumes:

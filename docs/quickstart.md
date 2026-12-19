@@ -24,7 +24,7 @@ The backend runs Alembic before starting uvicorn. The worker shares the uploads 
 
 ## 3. Create an account and organization
 
-Open http://localhost:8000/docs, then:
+Open http://localhost:8003/docs, then:
 
 1. `POST /api/v1/auth/register`
 2. `POST /api/v1/auth/login` using form fields `username` and `password`

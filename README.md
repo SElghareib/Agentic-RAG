@@ -28,6 +28,31 @@ The Next.js workspace has a responsive document-and-chat layout:
 
 On desktop, the document library and chat are side by side. On narrower screens, a workspace switcher lets the user move between the two views. The frontend uses system fonts and does not make third-party font requests.
 
+
+## Shared demo accounts and sample data
+
+Agentic-RAG uses the same three local demo identities as Nexus OMS and Aegis:
+
+| Role | Email | Password |
+|---|---|---|
+| Owner / administrator | `admin@nexus.dev` | `NexusAdmin123!` |
+| Administrator / operator | `operator@nexus.dev` | `NexusOperator123!` |
+| Member / viewer | `viewer@nexus.dev` | `NexusViewer123!` |
+
+The `DEMO_*_PASSWORD` settings can be overridden in `.env`. The seeder creates only missing accounts and preserves existing passwords. These credentials are local portfolio-demo credentials, not production defaults.
+
+After the Compose stack is healthy and its migrations have completed, seed the common organization and demo content:
+
+```bash
+docker compose exec backend python -m scripts.seed_demo
+```
+
+The seeder creates the shared `Platform Demo Workspace` (organization ID `00000000-0000-0000-0000-000000000001` on a clean database), four organization-visible Markdown sources, and one five-question cited walkthrough for each demo account. On sign-in, the chat panel opens that saved walkthrough automatically; the source documents appear in the document library.
+
+The first seed run embeds the four files using the configured local BGE-M3 model. It may download approximately 2.2 GB and needs at least 4 GB of available memory. It does not call Qwen or create Celery jobs. The operation is repeatable and does not run during application startup.
+
+On a clean database the seeded organization uses `00000000-0000-0000-0000-000000000001`, which matches the example `SERVICE_CLIENTS_JSON` allowlist. If the seeder reuses an existing `Platform Demo Workspace` with another UUID, update both the RAG service client's `organization_ids` allowlist and Nexus `AGENTIC_RAG_ORGANIZATION_ID` to the UUID printed by the command.
+
 ## How it works
 
 ```text
@@ -53,9 +78,9 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- UI: http://localhost:3000
-- API docs: http://localhost:8000/docs
-- Jaeger: http://localhost:16686
+- UI: http://localhost:3002
+- API docs: http://localhost:8003/docs
+- Jaeger: http://localhost:16687
 
 The first ingestion downloads BGE-M3 (~2.2 GB). Allow at least 4 GB RAM.
 
@@ -100,6 +125,7 @@ Methodology and current evidence: [Evaluation](docs/evaluation.md).
 - [Architecture](docs/architecture.md)
 - [Architecture decisions](docs/adr/README.md)
 - [API guide](docs/api.md)
+- [Service integrations](docs/integrations.md)
 - [Evaluation](docs/evaluation.md)
 - [Performance](docs/performance.md)
 - [Operations runbook](docs/runbook.md)

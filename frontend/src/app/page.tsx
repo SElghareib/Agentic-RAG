@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useCallback, useEffect, useState } from "react";
 import { Chat } from "@/components/Chat";
 import { Documents } from "@/components/Documents";
@@ -117,6 +119,7 @@ export default function Home() {
         <Brand />
         <div className="rag-topbar-center"><span className="rag-live-indicator" /><span>SECURE WORKSPACE</span><i /> <span>HYBRID RETRIEVAL</span></div>
         <div className="rag-topbar-actions">
+          <Link className="rag-api-nav-link" href="/api-reference">API reference <span aria-hidden="true">↗</span></Link>
           <span className="rag-org-chip"><span className="org-dot" />ORG {session.orgId.slice(0, 8)}</span>
           <button className="rag-logout" onClick={logout}>Sign out <span aria-hidden="true">↗</span></button>
         </div>
