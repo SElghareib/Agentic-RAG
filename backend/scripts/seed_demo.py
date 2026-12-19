@@ -1,4 +1,4 @@
-"""Seed shared demo users, searchable policy documents and cited sample chats.
+"""Seed shared demo users and optionally model-indexed sample content.
 
 This command is deliberately explicit. It writes directly to the application
 schema but uses the same chunker, embedding service and hybrid retriever as
