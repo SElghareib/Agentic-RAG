@@ -1,6 +1,7 @@
 import pytest
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.database import async_session_maker
 from app.core.security import verify_password
 from app.models import Chunk, Conversation, Document, Message, OrganizationMember, User
@@ -15,8 +16,13 @@ from scripts.seed_demo import (
 
 @pytest.mark.asyncio
 async def test_demo_seed_creates_grounded_content_for_all_demo_accounts(
-    db_clean, deterministic_embeddings
+    db_clean, deterministic_embeddings, monkeypatch
 ):
+    # Full indexed fixtures are opt-in in normal environments so lightweight
+    # startup does not download the embedding model. This test exercises that
+    # explicit path with deterministic embeddings and no model/network access.
+    monkeypatch.setattr(settings, "DEMO_SEED_CONTENT", True)
+
     async with async_session_maker() as db:
         first = await seed_demo_data(db)
         await db.commit()
