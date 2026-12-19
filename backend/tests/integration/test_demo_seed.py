@@ -2,8 +2,8 @@ import pytest
 from sqlalchemy import select
 
 from app.core.database import async_session_maker
-from app.models import Chunk, Conversation, Document, Message, OrganizationMember, User
 from app.core.security import verify_password
+from app.models import Chunk, Conversation, Document, Message, OrganizationMember, User
 from scripts.seed_demo import (
     ADMIN_EMAIL,
     DEMO_QUESTIONS,
