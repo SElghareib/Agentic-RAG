@@ -139,13 +139,8 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: rag-frontend
-    environment:
-      # Used at request time by the Next.js same-origin API proxy.
-      RAG_BACKEND_URL: http://backend:8000
     ports:
       - "3002:3000"
-    depends_on:
-      - backend
     volumes:
       - ./frontend:/app
       - /app/node_modules
