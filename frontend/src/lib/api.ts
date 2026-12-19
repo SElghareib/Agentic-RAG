@@ -4,7 +4,10 @@
 // Docker Compose publishes the backend on host port 8003. The backend CORS
 // configuration must allow the frontend origin (http://localhost:3002).
 // Restore a same-origin proxy or configure a public API URL before deployment.
-export const API_URL = "http://localhost:8003";
+// Keep browser traffic on the frontend origin. Next.js forwards these requests
+// to the private backend service (backend:8000 inside Docker Compose), so the
+// browser never needs a host-port assumption or backend CORS configuration.
+export const API_URL = "/backend-api";
 const API = `${API_URL}/api/v1`;
 
 export type Org = { id: string; name: string };
