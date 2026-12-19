@@ -69,6 +69,15 @@ function AuthForm({ onSession }: { onSession: (session: Session) => void }) {
           <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setError(""); }}>Sign in</button>
           <button type="button" role="tab" aria-selected={mode === "register"} className={mode === "register" ? "active" : ""} onClick={() => { setMode("register"); setError(""); }}>Create account</button>
         </div>
+        {mode === "login" && <div className="rag-demo-access">
+          <span>QUICK DEMO ACCESS</span>
+          <div>
+            <button type="button" onClick={() => { setEmail("admin@nexus.dev"); setPassword("NexusAdmin123!"); }}>Owner</button>
+            <button type="button" onClick={() => { setEmail("operator@nexus.dev"); setPassword("NexusOperator123!"); }}>Operator</button>
+            <button type="button" onClick={() => { setEmail("viewer@nexus.dev"); setPassword("NexusViewer123!"); }}>Viewer</button>
+          </div>
+          <small>Sample accounts · No real authentication or backend connection</small>
+        </div>}
         <form onSubmit={submit} className="rag-auth-form">
           {mode === "register" && (
             <label className="rag-field"><span>Full name <small>Optional</small></span><input value={fullName} onChange={event => setFullName(event.target.value)} autoComplete="name" maxLength={120} /></label>
@@ -78,7 +87,7 @@ function AuthForm({ onSession }: { onSession: (session: Session) => void }) {
           {error && <div className="rag-alert error" role="alert">{error}</div>}
           <button className="rag-button primary full" disabled={busy}>{busy ? <><span className="rag-spinner" /> Connecting…</> : mode === "login" ? "Enter workspace" : "Create workspace"}<span aria-hidden="true">↗</span></button>
         </form>
-        <div className="rag-auth-note"><span className="secure-dot" /> Organization-scoped documents · Inspectable citations</div>
+        <div className="rag-auth-note"><span className="secure-dot" /> Frontend-only showcase · Mock documents, answers and citations</div>
       </section>
       <p className="rag-auth-caption">PRIVATE DOCUMENTS · TRACEABLE ANSWERS</p>
     </main>
@@ -116,7 +125,7 @@ export default function Home() {
     <main className="rag-app">
       <header className="rag-topbar">
         <Brand />
-        <div className="rag-topbar-context"><span>Organization workspace</span><i /><span>Source-linked search</span></div>
+        <div className="rag-topbar-context"><span>Organization workspace</span><i /><span>Source-linked search</span><b className="rag-demo-chip">DEMO · MOCK DATA</b></div>
         <div className="rag-topbar-actions">
           <Link className="rag-api-nav-link" href="/api-reference">API reference <span aria-hidden="true">↗</span></Link>
           <span className="rag-org-chip"><span className="org-dot" />ORG {session.orgId.slice(0, 8)}</span>
@@ -154,7 +163,7 @@ export default function Home() {
 
       <footer className="rag-footer">
         <span>ARCHIVE / RAG <i /> DOCUMENT RESEARCH</span>
-        <span>HYBRID SEARCH · ORGANIZATION SCOPE · SOURCE CITATIONS</span>
+        <span>LOCAL MOCK RETRIEVAL · SAMPLE DATA · NO BACKEND</span>
       </footer>
     </main>
   );
