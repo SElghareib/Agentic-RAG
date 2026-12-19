@@ -7,7 +7,7 @@ import { Chat } from "@/components/Chat";
 import { Documents } from "@/components/Documents";
 import { ensureOrg, login, register, type Session } from "@/lib/api";
 
-const STORAGE_KEY = "rag-session";
+const STORAGE_KEY = "rag.frontend-demo.session.v1";
 
 function loadSession(): Session | null {
   try {
