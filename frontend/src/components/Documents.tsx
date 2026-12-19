@@ -82,12 +82,12 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
   return (
     <section className="rag-panel rag-documents-panel">
       <div className="rag-panel-heading">
-        <div><span className="rag-kicker">KNOWLEDGE LIBRARY</span><h2>Source documents</h2><p>Manage the material available to your retrieval workspace.</p></div>
+        <div><span className="rag-kicker">DOCUMENT LIBRARY</span><h2>Source documents</h2><p>Manage the material available to your retrieval workspace.</p></div>
         <span className="rag-count-badge">{docs.length.toString().padStart(2, "0")} <small>FILES</small></span>
       </div>
 
       <div className="rag-upload-settings">
-        <label htmlFor="rag-visibility">ACCESS SCOPE</label>
+        <label htmlFor="rag-visibility">Sharing</label>
         <select id="rag-visibility" value={visibility} onChange={(event) => setVisibility(event.target.value as "organization" | "private")}>
           <option value="organization">Organization shared</option>
           <option value="private">Private to me</option>
@@ -119,7 +119,7 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
       {error && <div className="rag-alert error" role="alert">{error}</div>}
       {success && <div className="rag-alert success" role="status">{success}</div>}
 
-      <div className="rag-document-list-heading"><span>YOUR SOURCES</span><span>{docs.length} TOTAL</span></div>
+      <div className="rag-document-list-heading"><span>Documents</span><span>{docs.length} total</span></div>
       <div className="rag-document-list" aria-live="polite">
         {loading ? (
           <div className="rag-document-skeletons">{[1, 2, 3].map((item) => <div key={item} className="rag-document-skeleton" />)}</div>
@@ -138,7 +138,7 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
           </article>
         ))}
       </div>
-      <div className="rag-documents-foot"><span><span className="secure-dot" /> ACCESS CONTROLLED</span><span>Scope checked on every request</span></div>
+      <div className="rag-documents-foot"><span><span className="secure-dot" /> Access checked</span><span>Scope checked on every request</span></div>
     </section>
   );
 }
