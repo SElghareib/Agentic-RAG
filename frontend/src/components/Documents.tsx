@@ -107,7 +107,6 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
           type="file"
           accept=".pdf,.md,.txt,.docx,application/pdf,text/markdown,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={(event) => void onFile(event.target.files?.[0])}
-          disabled={uploading}
           className="rag-visually-hidden"
           disabled={!canManage || uploading}
         />
