@@ -115,7 +115,7 @@ export function Documents({ session, onUnauthorized }: { session: Session; onUna
         <strong>{uploading ? "Adding your document…" : "Drop a document here"}</strong>
         <span>PDF · DOCX · Markdown · TXT</span>
         <label className="rag-button secondary" htmlFor="rag-file-input">{uploading ? <span className="rag-spinner" /> : "Choose file"}</label>
-        <small>Files are processed asynchronously. You can keep working.</small>
+        <small>Documents are added to this browser's local demo library. Nothing is uploaded.</small>
       </div>
 
       {!canManage && <div className="rag-alert info" role="status">Read-only demo account. You can inspect shared documents and citations, but uploads and deletions are disabled.</div>}
