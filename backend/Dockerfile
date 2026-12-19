@@ -18,8 +18,10 @@ RUN pip install --upgrade pip && \
 COPY . .
 
 RUN useradd -m -u 1000 appuser \
-    && mkdir -p /data/uploads \
-    && chown -R appuser:appuser /app /data
+    # Create the model-cache mount point in the image before Docker mounts the
+    # named volume. Docker then copies this ownership into a new empty volume.
+    && mkdir -p /data/uploads /home/appuser/.cache/huggingface \
+    && chown -R appuser:appuser /app /data /home/appuser/.cache
 USER appuser
 
 EXPOSE 8000
