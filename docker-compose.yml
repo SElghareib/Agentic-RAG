@@ -65,6 +65,7 @@ services:
       OTEL_EXPORTER_ENDPOINT: http://jaeger:4317
       OTEL_SERVICE_NAME: rag-backend
       ENVIRONMENT: demo
+      DEMO_SEED_CONTENT: ${DEMO_SEED_CONTENT:-false}
       INSTANCE_ID: backend-1
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
       LLM_PROVIDER: dashscope
