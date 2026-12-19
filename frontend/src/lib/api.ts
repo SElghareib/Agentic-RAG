@@ -1,6 +1,9 @@
 // Thin client for the RAG backend. Browser-side only (uses localStorage).
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// Keep browser requests on the frontend origin. The Next.js API route proxies
+// them to the backend using a server-side runtime URL, so no browser CORS or
+// build-time NEXT_PUBLIC_API_URL configuration is required.
+export const API_URL = "/backend-api";
 const API = `${API_URL}/api/v1`;
 
 export type Org = { id: string; name: string };
