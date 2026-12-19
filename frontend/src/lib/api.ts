@@ -24,6 +24,20 @@ export type Citation = {
 
 export type Session = { token: string; orgId: string };
 
+export type ConversationSummary = {
+  id: string;
+  title: string | null;
+  metadata?: Record<string, unknown> | null;
+};
+export type StoredMessage = {
+  id: string;
+  role: string;
+  content: string;
+  citations?: Citation[] | null;
+  metadata?: Record<string, unknown> | null;
+};
+
+
 async function request<T>(path: string, session: Partial<Session>, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (session.token) headers.set("Authorization", `Bearer ${session.token}`);
@@ -58,12 +72,30 @@ export async function login(email: string, password: string): Promise<string> {
 
 export async function ensureOrg(token: string): Promise<Org> {
   const orgs = await request<Org[]>("/auth/organizations", { token });
+  // Seeded portfolio users can already belong to a personal organization.
+  // Prefer the shared demo workspace so the first sign-in lands on the sample data.
+  const demoOrg = orgs.find(org => org.name === "Platform Demo Workspace");
+  if (demoOrg) return demoOrg;
   if (orgs.length > 0) return orgs[0];
   return request<Org>("/auth/organizations", { token }, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "My workspace" }),
   });
+}
+
+export async function listConversations(s: Session) {
+  return request<{ conversations: ConversationSummary[]; total: number }>(
+    "/conversations/?limit=100",
+    s,
+  );
+}
+
+export async function getConversationMessages(s: Session, conversationId: string) {
+  return request<StoredMessage[]>(
+    `/conversations/${conversationId}/messages?limit=100`,
+    s,
+  );
 }
 
 export async function listDocuments(s: Session): Promise<Doc[]> {
