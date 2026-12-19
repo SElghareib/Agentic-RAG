@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     API_PREFIX: str = "/api/v1"
     ENVIRONMENT: str = "development"  # development, staging, production
+    # Keep portfolio startup lightweight; opt in only when testing real retrieval.
+    DEMO_SEED_CONTENT: bool = False
     INSTANCE_ID: Optional[str] = None  # Unique instance identifier for tracing
 
     # Database
