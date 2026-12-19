@@ -42,8 +42,7 @@ async def test_demo_seed_creates_grounded_content_for_all_demo_accounts(
             VIEWER_EMAIL: "NexusViewer123!",
         }
         assert all(
-            verify_password(seeded_passwords[user.email], user.hashed_password)
-            for user in users
+            verify_password(seeded_passwords[user.email], user.hashed_password) for user in users
         )
 
         documents = list((await db.execute(select(Document))).scalars().all())
@@ -65,7 +64,9 @@ async def test_demo_seed_creates_grounded_content_for_all_demo_accounts(
                         .where(Message.conversation_id == conversation.id)
                         .order_by(Message.created_at)
                     )
-                ).scalars().all()
+                )
+                .scalars()
+                .all()
             )
             assert len(messages) == len(DEMO_QUESTIONS) * 2
             assert [message.role for message in messages] == [
@@ -74,8 +75,7 @@ async def test_demo_seed_creates_grounded_content_for_all_demo_accounts(
             assistant_messages = messages[1::2]
             assert all(message.citations for message in assistant_messages)
             assert all(
-                message.meta.get("insufficient_evidence") is False
-                for message in assistant_messages
+                message.meta.get("insufficient_evidence") is False for message in assistant_messages
             )
 
         memberships = list((await db.execute(select(OrganizationMember))).scalars().all())
