@@ -18,7 +18,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import async_session_maker
 from app.core.security import get_password_hash
-from app.models import Chunk, Conversation, Document, Message, Organization, OrganizationMember, User
+from app.models import (
+    Chunk,
+    Conversation,
+    Document,
+    Message,
+    Organization,
+    OrganizationMember,
+    User,
+)
 from app.models.document import DocumentStatus, DocumentVisibility
 from app.schemas.retrieval import Citation
 from app.services.ingestion.chunker import TextChunker
