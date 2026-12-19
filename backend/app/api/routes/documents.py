@@ -236,7 +236,7 @@ async def list_documents(
     # Build query
     query = select(Document).where(
         Document.organization_id == organization_id,
-        visible_documents_clause(user_id),
+        visible_documents_clause(current_user.id),
     )
 
     # Apply filters
@@ -277,7 +277,7 @@ async def get_document(
         select(Document).where(
             Document.id == document_id,
             Document.organization_id == organization_id,
-            visible_documents_clause(user_id),
+            visible_documents_clause(current_user.id),
         )
     )
     document = result.scalar_one_or_none()
@@ -309,7 +309,7 @@ async def delete_document(
         select(Document).where(
             Document.id == document_id,
             Document.organization_id == organization_id,
-            visible_documents_clause(user_id),
+            visible_documents_clause(current_user.id),
         )
     )
     document = result.scalar_one_or_none()
@@ -357,7 +357,7 @@ async def reprocess_document(
         select(Document).where(
             Document.id == document_id,
             Document.organization_id == organization_id,
-            visible_documents_clause(user_id),
+            visible_documents_clause(current_user.id),
         )
     )
     document = result.scalar_one_or_none()
