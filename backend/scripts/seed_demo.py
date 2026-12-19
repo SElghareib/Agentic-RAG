@@ -272,9 +272,7 @@ async def _seed_documents(
             )
 
         chunk_result = await db.execute(
-            select(Chunk)
-            .where(Chunk.document_id == document.id)
-            .order_by(Chunk.chunk_index)
+            select(Chunk).where(Chunk.document_id == document.id).order_by(Chunk.chunk_index)
         )
         existing_chunks = list(chunk_result.scalars().all())
         if (
@@ -303,9 +301,7 @@ async def _seed_documents(
             for chunk_data in chunks:
                 embedding = chunk_data.embedding
                 if embedding is None:
-                    raise RuntimeError(
-                        f"Embedding was not produced for {document.filename}"
-                    )
+                    raise RuntimeError(f"Embedding was not produced for {document.filename}")
                 norm = math.sqrt(sum(value * value for value in embedding))
                 db.add(
                     Chunk(
@@ -381,9 +377,9 @@ async def _seed_conversation(
     conversation = result.scalar_one_or_none()
     if conversation is not None:
         count_result = await db.execute(
-            select(func.count()).select_from(Message).where(
-                Message.conversation_id == conversation.id
-            )
+            select(func.count())
+            .select_from(Message)
+            .where(Message.conversation_id == conversation.id)
         )
         message_count = int(count_result.scalar_one())
         if message_count == len(question_answers) * 2:
