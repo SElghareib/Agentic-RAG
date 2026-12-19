@@ -45,9 +45,9 @@ export function Chat({ session, onUnauthorized }: { session: Session; onUnauthor
   const nextId = useRef(1);
   const userStarted = useRef(false);
 
-  // Load the saved sample walkthrough for each seeded account. This uses the
-  // normal conversation API, so the displayed answers and citations are the
-  // same persisted records returned by the backend rather than mock UI data.
+  // Load the browser-local sample walkthrough for every demo account. The
+  // conversation and its citations are seeded in localStorage by the mock data
+  // layer; this branch does not call a chat service or retrieval backend.
   useEffect(() => {
     let active = true;
 
@@ -166,7 +166,7 @@ export function Chat({ session, onUnauthorized }: { session: Session; onUnauthor
   return (
     <section className="rag-panel rag-chat-panel">
       <div className="rag-chat-heading">
-        <div><span className="rag-kicker">Conversation</span><h2>Ask your knowledge base</h2><p>Responses stream as they are generated. Open any citation to inspect its source passage.</p></div>
+        <div><span className="rag-kicker">Conversation</span><h2>Ask your knowledge base</h2><p>Answers are simulated locally. Open any citation to inspect the sample source passage.</p></div>
         <div className={`rag-stream-status ${busy ? "streaming" : "idle"}`}><i />{busy ? "Responding" : "Ready"}</div>
       </div>
 
