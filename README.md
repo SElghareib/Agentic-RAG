@@ -51,7 +51,7 @@ The seeder creates the shared `Platform Demo Workspace` (organization ID `000000
 
 The first seed run embeds the four files using the configured local BGE-M3 model. It may download approximately 2.2 GB and needs at least 4 GB of available memory. It does not call Qwen or create Celery jobs. The operation is repeatable and does not run during application startup.
 
-The seeded organization UUID matches the example `SERVICE_CLIENTS_JSON` allowlist. Keep the Nexus `AGENTIC_RAG_ORGANIZATION_ID` setting aligned with it when testing the cross-project connector.
+On a clean database the seeded organization uses `00000000-0000-0000-0000-000000000001`, which matches the example `SERVICE_CLIENTS_JSON` allowlist. If the seeder reuses an existing `Platform Demo Workspace` with another UUID, update both the RAG service client's `organization_ids` allowlist and Nexus `AGENTIC_RAG_ORGANIZATION_ID` to the UUID printed by the command.
 
 ## How it works
 
