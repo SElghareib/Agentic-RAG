@@ -440,7 +440,10 @@ async def seed_demo_data(
     embedder: EmbeddingService | None = None,
 ) -> dict[str, int | str]:
     """Create demo identities, organization-visible sources and cited chats."""
-    embedding_service = embedder or EmbeddingService()
+    # Authentication-only demo startup must not instantiate or download an embedding model.
+    # Full indexed fixtures remain available by explicitly enabling DEMO_SEED_CONTENT.
+    seed_content = settings.DEMO_SEED_CONTENT
+    embedding_service = (embedder or EmbeddingService()) if seed_content else None
     passwords = {
         ADMIN_EMAIL: settings.DEMO_ADMIN_PASSWORD,
         OPERATOR_EMAIL: settings.DEMO_OPERATOR_PASSWORD,
@@ -473,35 +476,44 @@ async def seed_demo_data(
             role=role,
         )
 
-    documents, documents_created = await _seed_documents(
-        db,
-        organization,
-        users[ADMIN_EMAIL],
-        embedding_service,
-    )
-    await db.flush()
-
-    answers_with_citations = []
-    for qa in DEMO_QUESTIONS:
-        document = documents[qa["filename"]]
-        citations = await _retrieve_citations(
-            db,
-            query=qa["question"],
-            organization_id=organization.id,
-            document=document,
-            embedder=embedding_service,
-        )
-        answers_with_citations.append({**qa, "citations": citations})
-
+    documents_created = 0
     conversations_created = 0
-    for email, _full_name, _role in accounts:
-        created = await _seed_conversation(
+
+    if seed_content:
+        # This opt-in path downloads BGE-M3 and creates fully indexed sample data.
+        assert embedding_service is not None
+        documents, documents_created = await _seed_documents(
             db,
-            user=users[email],
-            organization=organization,
-            question_answers=answers_with_citations,
+            organization,
+            users[ADMIN_EMAIL],
+            embedding_service,
         )
-        conversations_created += int(created)
+        await db.flush()
+
+        answers_with_citations = []
+        for qa in DEMO_QUESTIONS:
+            document = documents[qa["filename"]]
+            citations = await _retrieve_citations(
+                db,
+                query=qa["question"],
+                organization_id=organization.id,
+                document=document,
+                embedder=embedding_service,
+            )
+            answers_with_citations.append({**qa, "citations": citations})
+
+        for email, _full_name, _role in accounts:
+            created = await _seed_conversation(
+                db,
+                user=users[email],
+                organization=organization,
+                question_answers=answers_with_citations,
+            )
+            conversations_created += int(created)
+    else:
+        # Keep startup suitable for UI review: create accounts and workspace only.
+        # No embedding model, document ingestion, or generated sample conversations.
+        await db.flush()
 
     return {
         "organization_id": str(organization.id),
