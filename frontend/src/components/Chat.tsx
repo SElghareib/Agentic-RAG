@@ -23,11 +23,11 @@ function CitationCard({ citation }: { citation: Citation }) {
   return (
     <article className="rag-citation-card">
       <div className="rag-citation-top">
-        <span className="rag-citation-rank">SOURCE {String(citation.rank).padStart(2, "0")}</span>
-        <span className="rag-citation-match">SCORE {score}</span>
+        <span className="rag-citation-rank">Source {citation.rank}</span>
+        <span className="rag-citation-match">Score {score}</span>
       </div>
       <strong>{citation.filename ?? `Document ${citation.document_id}`}</strong>
-      {citation.chunk_index != null && <span className="rag-citation-chunk">CHUNK {citation.chunk_index + 1}</span>}
+      {citation.chunk_index != null && <span className="rag-citation-chunk">Chunk {citation.chunk_index + 1}</span>}
       <p>{citation.text}</p>
     </article>
   );
@@ -166,20 +166,19 @@ export function Chat({ session, onUnauthorized }: { session: Session; onUnauthor
   return (
     <section className="rag-panel rag-chat-panel">
       <div className="rag-chat-heading">
-        <div><span className="rag-kicker">RETRIEVAL CONSOLE</span><h2>Ask your knowledge base</h2><p>Responses stream as they are generated. Open any citation to inspect its source passage.</p></div>
-        <div className={`rag-stream-status ${busy ? "streaming" : "idle"}`}><i />{busy ? "STREAMING" : "READY"}</div>
+        <div><span className="rag-kicker">Conversation</span><h2>Ask your knowledge base</h2><p>Responses stream as they are generated. Open any citation to inspect its source passage.</p></div>
+        <div className={`rag-stream-status ${busy ? "streaming" : "idle"}`}><i />{busy ? "Responding" : "Ready"}</div>
       </div>
 
       <div className="rag-chat-toolbar">
-        <div className="rag-conversation-label"><span className="rag-conversation-dot" />{loadedDemoTitle ? `DEMO / ${loadedDemoTitle.toUpperCase()}` : conversationId ? `CONVERSATION ${conversationId.slice(0, 8)}` : "NEW CONVERSATION"}</div>
+        <div className="rag-conversation-label"><span className="rag-conversation-dot" />{loadedDemoTitle ? `Sample walkthrough · ${loadedDemoTitle}` : conversationId ? `Thread ${conversationId.slice(0, 8)}` : "New thread"}</div>
         <button className="rag-text-button" onClick={newConversation} disabled={busy || turns.length === 0}>＋ New thread</button>
       </div>
 
       <div className="rag-message-stream" ref={scrollRef} aria-live="polite" aria-relevant="additions text">
         {turns.length === 0 ? (
           <div className="rag-chat-empty">
-            <div className="rag-chat-orb"><span /><i /><b /></div>
-            <span className="rag-kicker">READY WHEN YOU ARE</span>
+            <span className="rag-kicker">START HERE</span>
             <h3>Start with a question.</h3>
             <p>Your documents are retrieved first. Answers arrive with the source passages that support them.</p>
             <div className="rag-suggestion-list">
@@ -190,31 +189,31 @@ export function Chat({ session, onUnauthorized }: { session: Session; onUnauthor
           <div className="rag-turn" key={turn.id}>
             <div className="rag-user-message">
               <span className="rag-user-avatar">YOU</span>
-              <div><span className="rag-message-label">YOUR QUESTION</span><p>{turn.question}</p></div>
+              <div><span className="rag-message-label">Your question</span><p>{turn.question}</p></div>
             </div>
             <div className="rag-assistant-message">
-              <div className="rag-assistant-avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 20 6v6.4c0 4.5-3 7.7-8 9.8-5-2.1-8-5.3-8-9.8V6l8-3.2Z" /><path d="m8.5 12 2.2 2.2 4.8-4.8" /></svg></div>
+              <div className="rag-assistant-avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.75h6.5L19 9.2v10.05A1.75 1.75 0 0 1 17.25 21h-10.5A1.75 1.75 0 0 1 5 19.25V5.5A1.75 1.75 0 0 1 6.75 3.75Z" /><path d="M13 4v5.5h5.5M8.5 13h7M8.5 16.5h7" /></svg></div>
               <div className="rag-answer-body">
-                <div className="rag-message-label answer-label">GROUNDED RESPONSE <span>·</span> {turn.citations.length} SOURCES</div>
+                <div className="rag-message-label answer-label">Answer <span>·</span> {turn.citations.length} sources</div>
                 {turn.answer ? <p className="rag-answer-text">{turn.answer}</p> : busy && turn.id === turns[turns.length - 1].id ? <p className="rag-generating"><span className="rag-typing"><i /><i /><i /></span>Retrieving context and composing response…</p> : null}
                 {turn.insufficient && <div className="rag-evidence-warning"><span>!</span><div><strong>Insufficient evidence</strong><small>No relevant passages met the evidence threshold, so a generative answer was not requested.</small></div></div>}
                 {turn.error && <div className="rag-alert error" role="alert">{turn.error}</div>}
                 {turn.citations.length > 0 && (
                   <div className="rag-citations">
-                    <div className="rag-citations-heading"><span>SOURCE EVIDENCE</span><span>{turn.citations.length} PASSAGES</span></div>
+                    <div className="rag-citations-heading"><span>Sources</span><span>{turn.citations.length} passages</span></div>
                     {turn.citations.map((citation) => <CitationCard key={citation.chunk_id} citation={citation} />)}
                   </div>
                 )}
-                {turn.answer && <div className="rag-answer-actions"><button onClick={() => void copyAnswer(turn)}>{copiedId === turn.id ? "✓ Copied" : "Copy response"}</button><span>Evidence-linked output</span></div>}
+                {turn.answer && <div className="rag-answer-actions"><button onClick={() => void copyAnswer(turn)}>{copiedId === turn.id ? "✓ Copied" : "Copy response"}</button><span>Citations attached</span></div>}
               </div>
             </div>
           </div>
         ))}
-        {busy && turns.length > 0 && <div className="rag-streaming-footer"><span className="rag-live-indicator" /> GENERATING RESPONSE</div>}
+        {busy && turns.length > 0 && <div className="rag-streaming-footer">Preparing answer…</div>}
       </div>
 
       <form className="rag-composer" onSubmit={(event) => void send(event)}>
-        <div className="rag-composer-top"><span>ASK A QUESTION</span><span>{input.length}/1000</span></div>
+        <div className="rag-composer-top"><span>Your question</span><span>{input.length}/1000</span></div>
         <textarea
           ref={inputRef}
           value={input}
