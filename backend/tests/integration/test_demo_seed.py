@@ -3,6 +3,7 @@ from sqlalchemy import select
 
 from app.core.database import async_session_maker
 from app.models import Chunk, Conversation, Document, Message, OrganizationMember, User
+from app.core.security import verify_password
 from scripts.seed_demo import (
     ADMIN_EMAIL,
     DEMO_QUESTIONS,
@@ -35,6 +36,15 @@ async def test_demo_seed_creates_grounded_content_for_all_demo_accounts(
             OPERATOR_EMAIL,
             VIEWER_EMAIL,
         }
+        seeded_passwords = {
+            ADMIN_EMAIL: "NexusAdmin123!",
+            OPERATOR_EMAIL: "NexusOperator123!",
+            VIEWER_EMAIL: "NexusViewer123!",
+        }
+        assert all(
+            verify_password(seeded_passwords[user.email], user.hashed_password)
+            for user in users
+        )
 
         documents = list((await db.execute(select(Document))).scalars().all())
         assert len(documents) == 4
