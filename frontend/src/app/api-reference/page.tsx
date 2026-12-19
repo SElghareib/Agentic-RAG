@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { API_URL } from "@/lib/api";
 
 type Endpoint = {
   method: "GET" | "POST";
@@ -113,13 +112,15 @@ export default function ApiReferencePage() {
           <span className="rag-kicker">DEVELOPER REFERENCE / API V1</span>
           <h1>Connect to the<br /><em>knowledge engine.</em></h1>
           <p>
-            The machine API gives trusted services read-only access to organization-shared
-            document evidence. It does not create conversations or call the language model;
-            the consuming application remains responsible for its own answer composition.
+            This page describes the intended integration contract. In this branch, authentication,
+            document management, retrieval and citations are simulated in the browser. The routes
+            below are illustrative documentation only and are not live API endpoints.
           </p>
         </div>
-        <span className="rag-api-version"><Glyph name="code" /> REST · V1</span>
+        <span className="rag-api-version"><Glyph name="code" /> MOCK CONTRACT · V1</span>
       </section>
+
+      <p className="rag-api-warning">Frontend-only showcase: no API server, database, model provider or external service is contacted. Demo accounts, documents, answers and citations are stored in this browser.</p>
 
       <section className="rag-api-principles">
         <article><Glyph name="shield" /><strong>Organization allowlist</strong><p>Each machine client is restricted to explicitly approved organization IDs.</p></article>
@@ -167,11 +168,8 @@ export default function ApiReferencePage() {
       </section>
 
       <div className="rag-api-doc-links">
-        <div><strong>Explore the full application schema</strong><p>FastAPI exposes routes for authentication, documents, chat, retrieval, and integrations.</p></div>
-        <div className="rag-api-doc-actions">
-          <a href={`${API_URL}/docs`} target="_blank" rel="noreferrer">Swagger UI <Glyph name="external" /></a>
-          <a href={`${API_URL}/openapi.json`} target="_blank" rel="noreferrer">OpenAPI JSON <Glyph name="external" /></a>
-        </div>
+        <div><strong>Live API disabled in this branch</strong><p>These examples describe the future service contract. The running interface uses local mock data and makes no API calls.</p></div>
+        <span className="rag-api-version">NO BACKEND CONNECTION</span>
       </div>
 
       <p className="rag-api-warning">
