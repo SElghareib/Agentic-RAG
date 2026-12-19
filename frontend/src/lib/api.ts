@@ -1,12 +1,8 @@
 // Thin client for the RAG backend. Browser-side only (uses localStorage).
-
-// Temporary local-development configuration: call the backend directly.
-// Docker Compose publishes the backend on host port 8003. The backend CORS
-// configuration must allow the frontend origin (http://localhost:3002).
-// Restore a same-origin proxy or configure a public API URL before deployment.
-// Keep browser traffic on the frontend origin. Next.js forwards these requests
-// to the private backend service (backend:8000 inside Docker Compose), so the
-// browser never needs a host-port assumption or backend CORS configuration.
+//
+// All browser requests use the same-origin Next.js proxy. The proxy forwards
+// them to the private backend service, so host ports, Docker DNS names, and
+// backend CORS configuration never leak into the client bundle.
 export const API_URL = "/backend-api";
 const API = `${API_URL}/api/v1`;
 
