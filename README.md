@@ -15,6 +15,11 @@ A multi-tenant document Q&A backend with hybrid retrieval, asynchronous ingestio
 
 See [known limitations](#known-limitations) before using “production-ready” language.
 
+
+## Product screenshot
+
+![Agentic RAG workspace dashboard](screenshots/Agentic_Dashboard.png)
+
 ## Workspace UI
 
 The Next.js workspace has a responsive document-and-chat layout:
